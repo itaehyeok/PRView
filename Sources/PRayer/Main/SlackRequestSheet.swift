@@ -8,6 +8,10 @@ import PRayerCore
 /// 한 화면에 있다. 받는 곳은 단추 아래로 겹쳐 펼쳐지는 드롭다운(내가 속한 채널, 고른 것이 맨 위) — 창 크기는 그대로다.
 /// 미리보기는 누르면 그 자리에서 이번 글만 고친다. 글 형식은 고정이다(`SlackTemplate`) — "포맷 바꾸기" 화면은 뺐다
 /// (2026-10-23 사용자 결정, 사람마다 글이 달라지지 않게). 나에게 보내기는 보내기 옆 단추.
+///
+/// 보낸 뒤에는 머리 바로 아래 초록 띠가 "<받는 곳> 에 보냈습니다 · 시각" 을 말하고, 몸통은 보낸 글 말풍선만 남겨
+/// 더 못 고치게 굳힌다(2026-11-30 사용자가 시안 C 를 골랐다). 예전에는 바닥의 작은 초록 글씨가 다였고, 방금 보낸 PR 이
+/// 주황 "이미 요청했습니다" 로 다시 떠서 성공이 경고처럼 보였다.
 struct SlackRequestSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -22,8 +26,15 @@ struct SlackRequestSheet: View {
     @State private var sendState = SlackSendState()
     /// "나에게 테스트로 보내기" — 보내기와 따로 상태를 둔다(결과를 메시지 아래에 보인다).
     @State private var testState = SlackSendState()
+    /// 채널에 보낸 시각 — 보낸 뒤 띠의 오른쪽에 보인다.
+    @State private var sentAt: Date?
 
     private var slack: SlackSettings { model.settings.slack }
+    /// 채널에 다 보냈으면 그 받는 곳. 그때부터 창은 결과만 보인다.
+    private var sentDestination: SlackDestination? {
+        if case .sent(let destination) = sendState.phase { return destination }
+        return nil
+    }
     /// 시험 창(DEBUG `PRAYER_DEBUG_SLACK_FAIL`)은 PR 없이 열 수 있다 — 그때는 내 PR 이나 가짜 PR 로 글을 보인다.
     private var items: [SlackPRItem] { model.slackPreviewItems(draft.prs) }
     private var generated: String { SlackTemplate.message(items: items) }
@@ -39,6 +50,10 @@ struct SlackRequestSheet: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
             Divider()
+            if let destination = sentDestination {
+                SlackSentBanner(destination: destination, sentAt: sentAt)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             ScrollView {
                 content
                     .padding(18)
@@ -52,6 +67,7 @@ struct SlackRequestSheet: View {
                 .padding(.vertical, 12)
         }
         .frame(width: 620)
+        .animation(.easeOut(duration: 0.2), value: sentDestination != nil)
         .overlayPreferenceValue(DestinationButtonAnchor.self) { anchor in
             GeometryReader { proxy in
                 if showsDestinations, connection.isConnected, let anchor {
@@ -153,7 +169,19 @@ struct SlackRequestSheet: View {
         return destination
     }
 
+    @ViewBuilder
     private var compose: some View {
+        if sentDestination != nil {
+            // 보낸 글만 굳혀 둔다. 받는 곳·글자 수·"이미 요청했습니다" 는 위 띠가 대신 말한다 —
+            // 방금 보낸 것을 주황으로 다시 보이면 성공이 경고처럼 읽힌다.
+            SlackMessageBubble(message: finalMessage, people: people, sender: slack.me,
+                               text: .constant(finalMessage), isEditing: .constant(false), isLocked: true)
+        } else {
+            editor
+        }
+    }
+
+    private var editor: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text("받는 곳")
@@ -284,7 +312,7 @@ struct SlackRequestSheet: View {
             Button("멈추기") { sendState.cancel() }
                 .help("이미 보내졌을 수 있습니다 — 멈춘 뒤 슬랙에서 확인하세요.")
         case .sent:
-            SlackSendStatus(state: sendState)
+            // 보냈다는 말은 위 띠가 한다.
             Spacer()
             Button("닫기") { dismiss() }
                 .keyboardShortcut(.defaultAction)
@@ -321,9 +349,43 @@ struct SlackRequestSheet: View {
         showsDestinations = false
         let prs = draft.prs
         sendState.send(finalMessage, to: destination, model: model) { link in
+            sentAt = Date()
             model.recordSlackRequest(prs, destination: destination, link: link)
         }
     }
+}
+
+/// 채널에 보낸 뒤 머리 바로 아래 깔리는 초록 띠 — "<받는 곳> 에 보냈습니다" 와 보낸 시각.
+/// 창 폭을 꽉 채워 바닥의 작은 글씨보다 먼저 눈에 들어오게 한다(시안 C).
+private struct SlackSentBanner: View {
+    let destination: SlackDestination
+    let sentAt: Date?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark.circle.fill")
+            Text("\(destination.label) 에 보냈습니다")
+                .fontWeight(.semibold)
+            Spacer(minLength: 8)
+            if let sentAt {
+                Text(sentAt.formatted(date: .omitted, time: .shortened))
+                    .font(.caption.monospacedDigit())
+            }
+        }
+        .foregroundStyle(Self.text)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.green.opacity(0.12))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// 옅은 초록 바탕 위에서도 읽히는 초록 — 라이트는 GitHub 의 짙은 초록, 다크는 시스템 초록(브랜치 칩과 같은 값).
+    private static let text = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? .systemGreen
+            : NSColor(srgbRed: 0x1A / 255, green: 0x7F / 255, blue: 0x37 / 255, alpha: 1)
+    })
 }
 
 /// 받는 곳 단추의 자리 — 드롭다운을 그 바로 아래, 창 맨 위 층에 겹쳐 그리려고 넘긴다.
@@ -343,6 +405,8 @@ struct SlackMessageBubble: View {
     @Binding var text: String
     @Binding var isEditing: Bool
     var isEdited = false
+    /// 이미 보낸 글 — 흐리게 그리고, 눌러도 고치지 않는다(글 고르기·복사는 된다).
+    var isLocked = false
     @State private var isHovering = false
 
     var body: some View {
@@ -355,11 +419,13 @@ struct SlackMessageBubble: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(sender?.name ?? "나").fontWeight(.semibold)
-                    Text(stateLabel)
-                        .font(.caption)
-                        .foregroundStyle(isEditing || isEdited ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tertiary))
+                    if !isLocked {
+                        Text(stateLabel)
+                            .font(.caption)
+                            .foregroundStyle(isEditing || isEdited ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tertiary))
+                    }
                     Spacer(minLength: 0)
-                    if !isEditing, isHovering {
+                    if !isEditing, !isLocked, isHovering {
                         Image(systemName: "pencil")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -371,18 +437,21 @@ struct SlackMessageBubble: View {
                         .frame(minHeight: 96, maxHeight: 200)
                 } else {
                     SlackMessagePreview(message: message, people: people, framed: false)
+                        .foregroundStyle(isLocked ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 }
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(isLocked ? Color.secondary.opacity(0.06) : Color(nsColor: .textBackgroundColor)))
         .overlay(RoundedRectangle(cornerRadius: 8)
-            .stroke(isEditing ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(isHovering ? 0.45 : 0.25)))
+            .stroke(isEditing ? Color.accentColor.opacity(0.6)
+                    : Color.secondary.opacity(isLocked ? 0.2 : (isHovering ? 0.45 : 0.25))))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        .onTapGesture { if !isEditing { isEditing = true } }
-        .help(isEditing ? "" : "누르면 이번 글만 고칩니다")
+        .onTapGesture { if !isEditing, !isLocked { isEditing = true } }
+        .help(isEditing || isLocked ? "" : "누르면 이번 글만 고칩니다")
     }
 
     private var stateLabel: String {
