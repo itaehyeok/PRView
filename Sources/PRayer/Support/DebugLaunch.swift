@@ -180,6 +180,8 @@ enum DebugLaunch {
     }
     /// `PRAYER_DEBUG_ROW_DONE=124` — 그 번호 행에 방금 끝난 리뷰("Done")를 30초 남짓 띄워 둔다(DemoData).
     static var rowDone: Int? { value("PRAYER_DEBUG_ROW_DONE").flatMap(Int.init) }
+    /// `PRAYER_DEBUG_ROW_CLONE=1` — ROW_QUEUE 의 도는 잡을 PR 스냅샷 클론 중으로 둔다("Cloning · 40%", DemoData).
+    static var rowCloning: Bool { value("PRAYER_DEBUG_ROW_CLONE") == "1" }
     static var followIndex: Int? { value("PRAYER_DEBUG_FOLLOW").flatMap(Int.init) }
     static var scrollSweep: CGFloat? { value("PRAYER_DEBUG_SCROLL_SWEEP").flatMap(Double.init).map { CGFloat($0) } }
     static var sweepKeyToggles: Int { value("PRAYER_DEBUG_SWEEP_TOGGLE_KEY").flatMap(Int.init) ?? 0 }

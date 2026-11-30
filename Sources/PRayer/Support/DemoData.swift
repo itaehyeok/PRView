@@ -98,7 +98,13 @@ enum DemoData {
             if index == 0 {
                 queued.state = .running
                 queued.startedAt = Date().addingTimeInterval(-84)
-                queued.enter(.running)
+                if DebugLaunch.rowCloning {
+                    // PR 스냅샷 클론 중 — 커밋 받기 단계라 진행이 40% 로 선다(ReviewJob.cloneFraction).
+                    queued.clonedSnapshot = true
+                    queued.enter(.fetchingCommit)
+                } else {
+                    queued.enter(.running)
+                }
             }
             model.jobs.append(queued)
         }
