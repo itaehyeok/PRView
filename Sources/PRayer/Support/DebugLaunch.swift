@@ -173,6 +173,13 @@ enum DebugLaunch {
     /// `PRAYER_DEBUG_ROW_REVIEW=126` — 목록에서 그 번호 PR 행에 마우스를 올린 것처럼 리뷰 버튼(RowReviewButtons)을 띄워 둔다.
     /// 띄우기만 하고 리뷰는 걸지 않는다.
     static var rowReviewButtons: Int? { value("PRAYER_DEBUG_ROW_REVIEW").flatMap(Int.init) }
+    /// `PRAYER_DEBUG_ROW_QUEUE=131,126,42` — 데모 모드에서 그 번호들로 가짜 리뷰 큐를 만든다. 첫 번호는 도는 중, 나머지는 기다리는
+    /// 중이고 워커는 깨우지 않는다 — 목록 행 진행 알약(RowQueuePill) 확인 캡처용(DemoData).
+    static var rowQueue: [Int] {
+        (value("PRAYER_DEBUG_ROW_QUEUE") ?? "").split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+    }
+    /// `PRAYER_DEBUG_ROW_DONE=124` — 그 번호 행에 방금 끝난 리뷰("Done")를 30초 남짓 띄워 둔다(DemoData).
+    static var rowDone: Int? { value("PRAYER_DEBUG_ROW_DONE").flatMap(Int.init) }
     static var followIndex: Int? { value("PRAYER_DEBUG_FOLLOW").flatMap(Int.init) }
     static var scrollSweep: CGFloat? { value("PRAYER_DEBUG_SCROLL_SWEEP").flatMap(Double.init).map { CGFloat($0) } }
     static var sweepKeyToggles: Int { value("PRAYER_DEBUG_SWEEP_TOGGLE_KEY").flatMap(Int.init) ?? 0 }

@@ -74,7 +74,34 @@ enum DemoData {
                 model.chats[sessionID] = chat
             }
         }
+        loadDebugRowQueue(into: model)
         Log.info("데모 데이터로 켬 — GitHub·Claude 에 묻지 않는다", "app")
+    }
+
+    /// 목록 행 진행 알약 확인용 가짜 큐(`PRAYER_DEBUG_ROW_QUEUE`·`_ROW_DONE`). 잡을 배열에 넣기만 하고 워커는 깨우지 않아
+    /// 도는 잡도 그 자리에 멈춰 있다.
+    @MainActor
+    private static func loadDebugRowQueue(into model: AppModel) {
+        func job(_ number: Int, deep: Bool) -> ReviewJob? {
+            guard let pr = model.prs.first(where: { $0.number == number }) else { return nil }
+            return ReviewJob(id: pr.id, repo: pr.repo, number: pr.number, title: pr.title, pr: pr, trigger: .manual,
+                             modelOverride: nil, effortOverride: nil, deep: deep)
+        }
+        if let number = DebugLaunch.rowDone, var done = job(number, deep: true) {
+            done.state = .done
+            // 찍을 틈을 벌리려고 끝난 시각을 앞으로 당겨 둔다 — "Done" 이 30초 남짓 남는다.
+            done.enter(.finished, at: Date().addingTimeInterval(30))
+            model.jobs.append(done)
+        }
+        for (index, number) in DebugLaunch.rowQueue.enumerated() {
+            guard var queued = job(number, deep: index.isMultiple(of: 2)) else { continue }
+            if index == 0 {
+                queued.state = .running
+                queued.startedAt = Date().addingTimeInterval(-84)
+                queued.enter(.running)
+            }
+            model.jobs.append(queued)
+        }
     }
 
     // MARK: - 레포
