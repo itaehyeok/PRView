@@ -92,6 +92,11 @@ struct SlackRequestSheet: View {
             showsDestinations = stage == "destination"
             isEditing = stage == "edit"
             if stage == "connect" { connection = .checking }
+            // 보내지 않고 보낸 뒤 모양만 그린다.
+            if stage == "sent", let channel = chosenChannel {
+                sentAt = Date()
+                sendState.phase = .sent(channel)
+            }
         }
         if connection == .checking {
             check()
