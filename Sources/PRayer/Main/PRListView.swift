@@ -713,10 +713,13 @@ struct PRRow: View {
     @State private var hover = RowHover()
 
     var body: some View {
-        let badge = model.badge(for: pr)
-        let activeJob = model.job(for: pr).flatMap { $0.isActive ? $0 : nil }
+        // 리뷰가 돌아도 왼쪽 칩은 원래 상태(Not reviewed·지난 판정)를 그대로 둔다 — 진행은 리뷰를 건 자리, 오른쪽 알약이
+        // 보인다(RowQueuePill, 2026-11-30 사용자 결정). 예전에는 칩이 Reviewing 으로 바뀌었다.
+        let badge = model.badge(for: pr, showsReviewing: false)
+        let job = model.job(for: pr)
+        let activeJob = job.flatMap { $0.isActive ? $0 : nil }
         // 마우스를 올리면 띄울 행 버튼 — 도는 중·대기 중이면 취소, 리뷰 전이면 리뷰. 좁아서 시각을 뺀 행에도 띄운다.
-        let rowAction: RowAction? = activeJob.map { .cancel(jobID: $0.id, isQueued: $0.state == .queued) }
+        let rowAction: RowAction? = activeJob.map { .cancel(jobID: $0.id, isQueued: $0.state == .queued, deep: $0.deep) }
             ?? (badge.badge == .notReviewed && pr.isOpen ? .review : nil)
         // 작성자 아바타를 행의 첫 요소로 둔다 — 이름을 읽지 않아도 색과 머리글자로 잡히게.
         // 높이는 **상태 칩 줄 + 제목을 합친 덩어리의 가운데**에 맞춘다(사용자 결정, 2026-10-20).
@@ -735,8 +738,8 @@ struct PRRow: View {
             // 칩 줄과 제목을 한 덩어리로 묶어, 그 가운데를 아바타 정렬 기준(prTitleLine)으로 내보낸다.
             VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                // PR 스냅샷을 처음 받는 동안은 Reviewing 대신 "Cloning 45%" — 왜 오래 걸리는지 목록에서도 보이게.
-                if let fraction = model.job(for: pr)?.cloneFraction {
+                // PR 스냅샷을 처음 받는 동안은 상태 칩 대신 "Cloning 45%" — 왜 오래 걸리는지 목록에서도 보이게.
+                if let fraction = job?.cloneFraction {
                     CloneProgressChip(fraction: fraction)
                 } else {
                     let isFlightSource = model.isFlightSource(pr)
@@ -747,7 +750,7 @@ struct PRRow: View {
                             .frame(width: 7, height: 7)
                             .help("승인 뒤 아직 안 본 소식이 있습니다 — 열면 사라집니다")
                     }
-                    BadgeChip(result: badge, spins: activeJob?.state == .running)
+                    BadgeChip(result: badge)
                         // Approve 칩은 이 배지 자리에서 뜬다(ApprovalFlight). 날 차례인 행만 적는다.
                         .anchorPreference(key: ApprovalFlightAnchorsKey.self, value: .bounds) { anchor in
                             isFlightSource ? ApprovalFlightAnchors(sources: [pr.id: anchor]) : ApprovalFlightAnchors()
@@ -760,9 +763,10 @@ struct PRRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .fixedSize()
-                // 시각 자리 — 마우스를 올리면 그 위에 리뷰 버튼(리뷰 전)이나 취소 버튼(도는 중·대기 중)을 겹쳐 띄운다(RowTrailingSlot).
+                // 시각 자리 — 리뷰가 걸려 있으면 시각 대신 진행 알약을 늘 보이고, 마우스를 올리면 그 위에 리뷰 버튼(리뷰 전)이나
+                // 취소 버튼(도는 중·대기 중)을 겹쳐 띄운다(RowTrailingSlot).
                 // 마지막 활동 시각은 따로 찍지 않는다 — 아래 Recent activity 첫 줄이 곧 그 시각이다.
-                RowTrailingSlot(pr: pr, action: rowAction, hover: hover, time: createdTime)
+                RowTrailingSlot(pr: pr, action: rowAction, hover: hover, time: createdTime, status: queueStatus(job))
                 // 처리를 마쳐 곧 빠지는 PR. 사라질 때까지 줄어드는 고리를 보여 준다.
                 if let deadline = model.leavingDeadline(for: pr) {
                     RemovalCountdown(deadline: deadline, total: AppModel.removalGrace)
@@ -816,8 +820,25 @@ struct PRRow: View {
 
     /// 마우스를 올리면 첫 줄 시각 자리에 띄우는 행 버튼. 리뷰가 돌기 시작하면 리뷰 버튼이 취소 버튼으로 바로 바뀐다.
     fileprivate enum RowAction: Equatable {
-        case cancel(jobID: String, isQueued: Bool)
+        case cancel(jobID: String, isQueued: Bool, deep: Bool)
         case review
+    }
+
+    /// 시각 자리에 그릴 리뷰 진행. 끝난 잡은 잠깐만 "Done" 으로 남긴다 — 그 뒤엔 nil 이라 시각으로 돌아간다.
+    /// 실패·취소는 따로 그리지 않는다(실패는 알림·상세 화면이, 취소는 사용자가 방금 한 일이라 정보 알림이 말한다).
+    private func queueStatus(_ job: ReviewJob?) -> RowQueueStatus? {
+        guard let job else { return nil }
+        switch job.state {
+        case .running:
+            return .running(since: job.startedAt ?? job.phaseAt)
+        case .queued:
+            return model.queueSpot(for: job.id).map { .queued(position: $0.position, total: $0.total) }
+        case .done:
+            let until = job.phaseAt.addingTimeInterval(RowQueueStatus.doneLinger)
+            return Date() < until ? .finished(until: until) : nil
+        case .failed, .cancelled:
+            return nil
+        }
     }
 
     /// 첫 줄 오른쪽 시각. 좁은 목록(PRRowDensity.tight)에서는 뺀다.
@@ -927,7 +948,8 @@ final class RowHover {
     var isOn = false
 }
 
-/// 목록 행 첫 줄 오른쪽 — 평소엔 만든(승인한) 시각, 마우스를 올리면 그 자리에 행 버튼(리뷰 전이면 리뷰 · 도는 중이면 취소).
+/// 목록 행 첫 줄 오른쪽 — 평소엔 만든(승인한) 시각(리뷰가 걸려 있으면 진행 알약), 마우스를 올리면 그 자리에 행 버튼
+/// (리뷰 전이면 리뷰 · 도는 중·기다리는 중이면 취소).
 ///
 /// 버튼은 행을 그릴 때 미리 만들어 시각 위에 겹쳐(overlay) 두고, 마우스가 올라오면 시각과 버튼의 **투명도만** 맞바꾼다. 마우스
 /// 상태는 이 뷰도 읽지 않는다 — 투명도를 바꾸는 감싸개(HoverReveal)만 읽는다. 버튼은 상태 칩보다 낮아(RowReviewButtonStyle) 줄
@@ -953,22 +975,14 @@ private struct RowTrailingSlot: View {
     let action: PRRow.RowAction?
     let hover: RowHover
     let time: Time?
+    /// 리뷰가 걸려 있으면 시각 대신 진행 알약(RowQueuePill)이나 "Done"(RowDoneLabel)을 그린다. 좁아서 시각을 뺀 행에도 그린다.
+    let status: RowQueueStatus?
 
     var body: some View {
         let forced = DebugLaunch.rowReviewButtons == pr.number
-        HStack(spacing: 6) {
-            Spacer(minLength: 4)
-            if let time {
-                // 버튼이 뜨면 시각은 자리만 남기고 감춘다 — 빼면 줄 배치가 바뀐다.
-                // 버튼이 없는 행은 마우스와 무관하다 — 감싸개에 hover 를 넘기지 않아 아예 읽지 않는다.
-                RelativeTimeText(date: time.date, style: .ago, prefix: time.prefix)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .modifier(HoverReveal(hover: action == nil ? nil : hover, forced: forced, showsOnHover: false))
-            }
-        }
+        // 버튼이 뜨면 알약·시각은 자리만 남기고 감춘다 — 빼면 줄 배치가 바뀐다.
+        // 버튼이 없는 행은 마우스와 무관하다 — 감싸개에 hover 를 넘기지 않아 아예 읽지 않는다.
+        resting(reveal: HoverReveal(hover: action == nil ? nil : hover, forced: forced, showsOnHover: false))
         .overlay(alignment: .trailing) {
             if let action {
                 // 자리가 모자라면 버튼 글자를 줄인다("전체 리뷰" → "전체") — 배지·번호는 줄이지 않는다(PRRowDensity).
@@ -981,17 +995,93 @@ private struct RowTrailingSlot: View {
         }
     }
 
+    /// 마우스를 올리지 않았을 때의 자리 — 진행 알약, 방금 끝남, 아니면 시각.
+    @ViewBuilder
+    private func resting(reveal: HoverReveal) -> some View {
+        if let status, status.drawsPill {
+            // 자리가 모자라면 "Reviewing"·"Queued" 를 빼고 아이콘과 값만 둔다. 빈 자리를 안에 두는 까닭은 slot(_:compact:) 과 같다.
+            ViewThatFits(in: .horizontal) {
+                pill(status, compact: false)
+                pill(status, compact: true)
+            }
+            .modifier(reveal)
+        } else if case .finished(let until)? = status {
+            HStack(spacing: 6) {
+                Spacer(minLength: 4)
+                DoneThenTime(until: until) { timeText }
+                    // 다음 리뷰가 또 끝나면 새로 센다.
+                    .id(until)
+                    .modifier(reveal)
+            }
+        } else {
+            HStack(spacing: 6) {
+                Spacer(minLength: 4)
+                timeText
+                    .modifier(reveal)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var timeText: some View {
+        if let time {
+            RelativeTimeText(date: time.date, style: .ago, prefix: time.prefix)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private func pill(_ status: RowQueueStatus, compact: Bool) -> some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 4)
+            RowQueuePill(status: status, compact: compact)
+        }
+    }
+
     /// 버튼 자리. 빈 자리(Spacer)를 안에 둔다 — 밖에 두면 HStack 이 남은 폭을 빈 자리와 반씩 나눠 줘서
     /// ViewThatFits 가 들어갈 자리가 있어도 좁은 쪽을 고른다.
     private func slot(_ action: PRRow.RowAction, compact: Bool) -> some View {
         HStack(spacing: 6) {
             Spacer(minLength: 4)
             switch action {
-            case .cancel(let jobID, let isQueued):
-                RowCancelReviewButton(jobID: jobID, isQueued: isQueued, compact: compact)
+            case .cancel(let jobID, let isQueued, let deep):
+                RowCancelReviewButton(jobID: jobID, isQueued: isQueued, deep: deep, compact: compact)
             case .review:
                 RowReviewButtons(pr: pr, compact: compact)
             }
+        }
+    }
+}
+
+/// 방금 끝난 행의 시각 자리 — `until` 까지 "Done"(RowDoneLabel), 그다음 시각. 그 무렵 목록이 다시 그려진다는 보장이 없어
+/// 스스로 넘어간다. 앞날 하나만 준 TimelineView(.explicit) 는 처음부터 그 날짜로 그려 "Done" 이 아예 안 보였다(실측).
+private struct DoneThenTime<TimeView: View>: View {
+    let until: Date
+    let time: TimeView
+    @State private var expired = false
+
+    init(until: Date, @ViewBuilder time: () -> TimeView) {
+        self.until = until
+        self.time = time()
+    }
+
+    var body: some View {
+        Group {
+            if expired {
+                time
+            } else {
+                RowDoneLabel()
+            }
+        }
+        .task {
+            let wait = until.timeIntervalSinceNow
+            if wait > 0 {
+                try? await Task.sleep(for: .seconds(wait))
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.25)) { expired = true }
         }
     }
 }
@@ -1309,8 +1399,6 @@ struct CloneProgressChip: View {
 
 struct BadgeChip: View {
     let result: BadgeResult
-    /// 아이콘 자리에 도는 고리를 그린다 — 리뷰가 실제로 돌고 있을 때(PRRow). 큐에서 기다리는 중이면 모래시계 그대로다.
-    var spins = false
 
     var body: some View {
         if let followUp = result.followUp {
@@ -1369,13 +1457,8 @@ struct BadgeChip: View {
 
     private var label: some View {
         HStack(spacing: 3) {
-            if spins {
-                ReviewSpinner()
-                    .frame(width: 9, height: 9)
-            } else {
-                Image(systemName: result.badge.symbolName)
-                    .font(.caption2)
-            }
+            Image(systemName: result.badge.symbolName)
+                .font(.caption2)
             Text(result.text)
                 .font(.caption2.weight(.medium))
                 // 좁아지면 "미리뷰" 가 "미리 / 뷰" 로 접혔다. 뱃지는 늘 한 줄이다.
@@ -1434,8 +1517,8 @@ struct BadgeChip: View {
     }
 }
 
-/// 리뷰가 도는 동안 Reviewing 칩의 아이콘 자리에서 도는 고리. 모래시계만으로는 기다리는 중인지 돌고 있는지,
-/// 멈춘 건 아닌지가 목록에서 안 보였다(사용자, 2026-11-03). 글자색을 따라가 칩 색과 같다.
+/// 리뷰가 도는 동안 목록 행 진행 알약(RowQueuePill)의 아이콘 자리에서 도는 고리. 모래시계만으로는 기다리는 중인지 돌고
+/// 있는지, 멈춘 건 아닌지가 목록에서 안 보였다(사용자, 2026-11-03 — 그때는 Reviewing 칩 안에 있었다). 글자색을 따라간다.
 /// 시스템 ProgressView 는 칩 색으로 칠할 수 없어 직접 그린다. 도는 잡은 하나뿐이라 매 프레임 그려도 부담이 없다 —
 /// 그래도 RemovalCountdown 처럼 초당 30번으로 묶는다.
 struct ReviewSpinner: View {

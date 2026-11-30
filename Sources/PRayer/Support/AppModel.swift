@@ -1158,8 +1158,10 @@ final class AppModel {
         jobs.last { $0.id == pr.id }
     }
 
-    func badge(for pr: PullRequestInfo) -> BadgeResult {
-        let running = job(for: pr)?.isActive ?? false
+    /// `showsReviewing: false` — 진행을 다른 자리에 그리는 곳(목록 행의 진행 알약 RowQueuePill)은 리뷰가 돌아도 Reviewing 대신
+    /// 원래 배지(Not reviewed·지난 판정)를 받는다.
+    func badge(for pr: PullRequestInfo, showsReviewing: Bool = true) -> BadgeResult {
+        let running = showsReviewing && (job(for: pr)?.isActive ?? false)
         return BadgeResolver.resolve(pr: pr,
                                      isRunning: running,
                                      record: record(for: pr),

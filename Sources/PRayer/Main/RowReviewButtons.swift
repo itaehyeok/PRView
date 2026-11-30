@@ -10,7 +10,7 @@ import PRayerCore
 ///
 /// - 같이 고른 행이 여럿이어도 이 버튼은 이 PR 하나만 리뷰한다(우클릭 메뉴는 고른 것 전부 — reviewFromList).
 /// - 시작은 우클릭 메뉴와 같은 `reviewNow` 라서 첫 클론 확인·변경이 많을 때의 리뷰 전 창이 그대로 걸린다.
-/// - 버튼이 행의 누르기를 가져가므로 버튼을 눌러도 행은 고르지 않는다 — 리뷰가 돌면 배지가 Reviewing 으로 바뀌어 보인다.
+/// - 버튼이 행의 누르기를 가져가므로 버튼을 눌러도 행은 고르지 않는다 — 리뷰가 걸리면 이 자리에 진행 알약(RowQueuePill)이 뜬다.
 struct RowReviewButtons: View {
     @Environment(AppModel.self) private var model
     let pr: PullRequestInfo
@@ -57,6 +57,8 @@ struct RowCancelReviewButton: View {
     @Environment(AppModel.self) private var model
     let jobID: String
     let isQueued: Bool
+    /// 전체 리뷰인가. 행 알약(RowQueuePill)은 전체·diff 를 가르지 않으므로 무엇을 걸었는지는 이 버튼의 툴팁에만 남긴다.
+    let deep: Bool
     /// 좁은 목록에서 "리뷰 취소" 를 "취소" 로 줄인다(RowReviewButtons.compact 와 같다).
     var compact = false
 
@@ -75,7 +77,136 @@ struct RowCancelReviewButton: View {
         // 안 보일 때도 행에 그려 두는 버튼이라 초점을 받지 않는다(RowReviewButtons 와 같다).
         .focusable(false)
         .fixedSize()
-        .help(isQueued ? "큐에서 뺍니다 — 아직 시작하지 않았습니다" : "도는 리뷰를 멈춥니다 — 이번 리뷰의 초안은 만들어지지 않습니다")
+        .help(isQueued ? "\(kind)를 큐에서 뺍니다 — 아직 시작하지 않았습니다" : "\(kind)를 멈춥니다 — 이번 리뷰의 초안은 만들어지지 않습니다")
+    }
+
+    private var kind: String { deep ? "전체 리뷰" : "diff 리뷰" }
+}
+
+/// 목록 행 오른쪽 자리(RowTrailingSlot)에 그릴 리뷰 진행. PRRow 가 그 PR 의 잡과 큐 자리를 보고 만든다.
+enum RowQueueStatus: Equatable {
+    /// 돌고 있다 — 시작한 때부터 흐른 시간을 센다.
+    case running(since: Date)
+    /// 기다린다 — 도는 잡을 1번째로 세어, 지금 걸린 잡(도는 것 + 기다리는 것) `total` 개 가운데 몇 번째인가(`AppModel.queueSpot`).
+    case queued(position: Int, total: Int)
+    /// 방금 끝났다 — `until` 까지 "Done" 을 보이고 시각으로 돌아간다. 알약이 사라지기만 하면 끝났는지 취소됐는지 갈리지 않는다.
+    case finished(until: Date)
+
+    /// "Done" 을 얼마나 남기나. 왼쪽 칩이 판정으로 바뀌는 것을 같이 볼 만큼만.
+    static let doneLinger: TimeInterval = 2
+
+    /// 알약(RowQueuePill)으로 그리는가 — 도는 중·기다리는 중. 끝남은 알약 없이 "Done" 글자다.
+    var drawsPill: Bool {
+        if case .finished = self { return false }
+        return true
+    }
+}
+
+/// 리뷰를 건 PR 행의 시각 자리에 늘 떠 있는 알약. 도는 중이면 "◌ Reviewing · 1:24", 기다리면 "⏳ Queued · 2 of 3"
+/// (시안 A2 + 문구 E4, 2026-11-30 사용자 결정).
+///
+/// 예전에는 왼쪽 상태 칩이 Reviewing 으로 바뀌었고 몇 번째로 기다리는지는 어디에도 없었다. 리뷰를 건 자리(전체 리뷰·diff
+/// 버튼)에서 바로 보이게 옮기고, 앞 리뷰가 끝날 때마다 순번이 하나씩 줄어드는 것이 보이게 했다.
+/// - 도는 중과 기다리는 중은 같은 틀(아이콘 · 글자 · 값)에 색만 다르다 — 차례가 오면 회색 알약이 그 자리에서 파랗게 바뀐다.
+/// - 전체 리뷰·diff 는 가르지 않는다(사용자 결정). 무엇을 걸었는지는 취소 버튼 툴팁에 있다.
+/// - 순번에 "#" 를 쓰지 않는다 — 바로 옆 PR 번호(#128)로 읽힌다.
+/// - 마우스를 올리면 감추고 취소 버튼을 띄우므로(RowTrailingSlot) 알약에는 툴팁을 달지 않는다 — 떠도 볼 수 없다.
+struct RowQueuePill: View {
+    let status: RowQueueStatus
+    /// 좁은 목록에서는 "Reviewing"·"Queued" 를 빼고 아이콘과 값만 둔다(RowTrailingSlot 이 자리를 보고 고른다).
+    var compact = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 5)
+        HStack(spacing: 3) {
+            icon
+                .frame(width: 10, height: 10)
+            if !compact {
+                Text(isRunning ? "Reviewing" : "Queued")
+                    .fontWeight(.medium)
+                Text(verbatim: "·")
+            }
+            value
+                .monospacedDigit()
+        }
+        .font(.caption2)
+        .lineLimit(1)
+        // 여백·높이는 행 버튼(RowReviewButtonStyle)과 같다 — 마우스를 올려 취소 버튼으로 바뀌어도 자리가 흔들리지 않는다.
+        .padding(.horizontal, 6)
+        .padding(.vertical, 1)
+        .foregroundStyle(isRunning ? Color.blue : Color.secondary)
+        // 도는 중은 예전 Reviewing 칩과 같은 파랑·진하기(BadgeChip 연한 칩), 기다리는 중은 안 누른 행 버튼과 같은 회색 테두리.
+        .background(shape.fill(Color.blue.opacity(isRunning ? 0.14 : 0)))
+        .overlay(shape.strokeBorder(isRunning ? Color.blue.opacity(0.35) : Color.primary.opacity(0.18), lineWidth: 0.5))
+        .fixedSize()
+        .animation(.easeOut(duration: 0.35), value: status)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var isRunning: Bool {
+        if case .running = status { return true }
+        return false
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if isRunning {
+            ReviewSpinner()
+                .frame(width: 9, height: 9)
+        } else {
+            Image(systemName: "hourglass")
+                .font(.system(size: 9))
+        }
+    }
+
+    @ViewBuilder
+    private var value: some View {
+        switch status {
+        case .running(let since):
+            // 1초마다 — 도는 잡은 하나뿐이라 행 하나만 다시 그린다.
+            TimelineView(.periodic(from: since, by: 1)) { context in
+                Text(verbatim: Self.elapsed(context.date.timeIntervalSince(since)))
+            }
+        case .queued(let position, let total):
+            // 앞 리뷰가 끝나 순번이 줄면 숫자가 굴러 내려간다.
+            Text(verbatim: "\(position) of \(total)")
+                .contentTransition(.numericText(countsDown: true))
+        case .finished:
+            EmptyView()
+        }
+    }
+
+    private var accessibilityText: String {
+        switch status {
+        case .running(let since): return "리뷰 중, \(Self.elapsed(Date().timeIntervalSince(since))) 지남"
+        case .queued(let position, let total): return "리뷰 대기, \(total)개 중 \(position)번째"
+        case .finished: return "리뷰 끝남"
+        }
+    }
+
+    /// "0:07" · "12:34" · "1:02:03".
+    static func elapsed(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds))
+        let hours = total / 3600, minutes = total / 60 % 60, secs = total % 60
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, secs)
+            : String(format: "%d:%02d", minutes, secs)
+    }
+}
+
+/// 리뷰가 방금 끝난 행의 시각 자리에 잠깐 뜨는 "✓ Done"(RowQueueStatus.finished).
+struct RowDoneLabel: View {
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 8, weight: .semibold))
+            Text(verbatim: "Done")
+                .font(.caption2.weight(.medium))
+        }
+        .foregroundStyle(.green)
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 

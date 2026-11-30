@@ -484,6 +484,14 @@ extension AppModel {
         startWorkerIfNeeded()
     }
 
+    /// 목록 행 알약(RowQueuePill)의 "Queued · 2 of 3" — 도는 잡을 1번째로 세고, 지금 걸린 잡(도는 것 + 기다리는 것) 전체가 total.
+    /// 워커는 배열 앞에서부터 기다리는 잡을 집고, 새치기(`front`)도 첫 대기 잡 앞에 끼므로 걸린 잡의 배열 순서가 곧 차례다.
+    func queueSpot(for jobID: String) -> (position: Int, total: Int)? {
+        let active = jobs.filter(\.isActive)
+        guard let index = active.firstIndex(where: { $0.id == jobID }) else { return nil }
+        return (index + 1, active.count)
+    }
+
     func cancel(jobID: String) {
         cancel(jobIDs: [jobID])
     }
