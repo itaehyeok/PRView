@@ -265,11 +265,15 @@ extension AppModel {
     /// 전체 리뷰인데 PR 스냅샷이 아직 없으면 먼저 묻는다(처음 한 번 클론 — `snapshotConfirmed` 는 그 확인을 거쳤다는 뜻).
     /// - Parameter skipPaths: 리뷰 전 창의 답. nil 이면 아직 묻지 않았다 — 변경이 확인 창 기준보다 많거나 한 파일이 1,000줄 넘게
     ///   바뀌었으면 묻는다. 빈 배열은 "전부 리뷰", 값이 있으면 이번 리뷰에서만 그 파일의 내용을 뺀다(파일명·줄 수는 간다).
-    func reviewNow(pr: PullRequestInfo, deep: Bool = false, snapshotConfirmed: Bool = false, skipPaths: [String]? = nil) {
+    /// - Parameter requestOrder: 누른 순서(`nextReviewRequestOrder`). nil 이면 지금 누른 것으로 새로 받는다 — diff 를 받느라 다시
+    ///   들어올 때는 처음 받은 번호를 넘겨, 늦게 들어와도 누른 순서대로 선다(`enqueue`).
+    func reviewNow(pr: PullRequestInfo, deep: Bool = false, snapshotConfirmed: Bool = false, skipPaths: [String]? = nil,
+                   requestOrder: Int? = nil) {
         guard pr.isOpen else {
             banner = Banner(kind: .warning, message: "닫힌 PR 은 리뷰할 수 없습니다.")
             return
         }
+        let order = requestOrder ?? nextReviewRequestOrder()
         if deep, !snapshotConfirmed, case .needsSnapshot(let missing) = reviewSource(for: pr.repo) {
             pendingSnapshotClone = PendingSnapshotClone(pr: pr, missingLinkedPath: missing)
             return
@@ -282,17 +286,20 @@ extension AppModel {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     let loaded = await self.waitForDiff(for: pr)
-                    self.reviewNow(pr: pr, deep: deep, snapshotConfirmed: true, skipPaths: loaded == nil ? [] : nil)
+                    self.reviewNow(pr: pr, deep: deep, snapshotConfirmed: true, skipPaths: loaded == nil ? [] : nil,
+                                   requestOrder: order)
                 }
                 return
             }
             if diff.changedLines > settings.manualSizeWarnLines || !SkippableFiles.find(in: diff).isEmpty {
-                pendingReviewSize = PendingReviewSize(pr: pr, deep: deep, diff: diff,
-                                                      modelOverride: choice.model, effortOverride: choice.effort)
+                var request = PendingReviewSize(pr: pr, deep: deep, diff: diff,
+                                                modelOverride: choice.model, effortOverride: choice.effort)
+                request.requestOrder = order
+                pendingReviewSize = request
                 return
             }
         }
-        enqueue(pr: pr, trigger: .manual, front: true,
+        enqueue(pr: pr, trigger: .manual, requestOrder: order,
                 modelOverride: choice.model, effortOverride: choice.effort, deep: deep, skipPaths: skipPaths ?? [])
     }
 
@@ -310,7 +317,7 @@ extension AppModel {
         }
         let skippedFiles = request.files.filter { skipped.contains($0.path) }
         let listOnly = !request.files.isEmpty && skippedFiles.count == request.files.count
-        enqueue(pr: request.pr, trigger: .manual, front: true,
+        enqueue(pr: request.pr, trigger: .manual, requestOrder: request.requestOrder,
                 modelOverride: request.modelOverride, effortOverride: request.effortOverride,
                 deep: request.deep && !listOnly,
                 skipPaths: skippedFiles.map { ExclusionPattern.file($0.path) })
@@ -461,7 +468,13 @@ extension AppModel {
         reviewNow(pr: pr)
     }
 
-    func enqueue(pr: PullRequestInfo, trigger: ReviewRecord.Trigger, front: Bool,
+    /// 리뷰를 큐에 넣는다. **누른 순서대로 선다**(`requestOrder`, nil 이면 지금 받는다).
+    ///
+    /// 예전에는 늘 첫 대기 잡 앞에 끼웠다(`front`) — 자동 사전 리뷰가 있던 시절 손으로 건 리뷰가 그것을 앞지르게 하려던
+    /// 것이다. 자동 리뷰가 없어진 뒤로는 나중에 누른 리뷰가 먼저 돌았다(목록에서 둘째·셋째로 건 것의 순번이 뒤바뀜, 사용자
+    /// 지적 2026-11-30). 번호로 세우는 까닭은 목록에서 바로 누르면 diff 를 받은 뒤에야 여기 오기 때문이다 — 먼저 눌렀는데
+    /// diff 가 늦게 오면 나중에 누른 대기 잡 앞에 낀다.
+    func enqueue(pr: PullRequestInfo, trigger: ReviewRecord.Trigger, requestOrder: Int? = nil,
                  modelOverride: String? = nil, effortOverride: String? = nil, deep: Bool = false,
                  skipPaths: [String] = []) {
         if jobs.contains(where: { $0.id == pr.id && $0.isActive }) {
@@ -474,22 +487,27 @@ extension AppModel {
                             modelOverride: modelOverride, effortOverride: effortOverride, deep: deep,
                             skipPaths: skipPaths)
         job.engine = ReviewEngineKind(model: modelOverride ?? settings.model)
-        if front, let firstQueued = jobs.firstIndex(where: { $0.state == .queued }) {
-            jobs.insert(job, at: firstQueued)
-        } else {
-            jobs.append(job)
-        }
+        job.requestOrder = requestOrder ?? nextReviewRequestOrder()
+        // 나중에 누른 대기 잡이 있으면 그 앞에, 없으면 맨 뒤에. 도는 잡·끝난 잡은 대기가 아니라 건드리지 않는다.
+        let index = jobs.firstIndex { $0.state == .queued && $0.requestOrder > job.requestOrder } ?? jobs.endIndex
+        jobs.insert(job, at: index)
         recordUsage(trigger == .auto ? .reviewAuto : .reviewManual)
         if deep { recordUsage(.reviewDeep) }
         startWorkerIfNeeded()
     }
 
     /// 목록 행 알약(RowQueuePill)의 "Queued · 2 of 3" — 도는 잡을 1번째로 세고, 지금 걸린 잡(도는 것 + 기다리는 것) 전체가 total.
-    /// 워커는 배열 앞에서부터 기다리는 잡을 집고, 새치기(`front`)도 첫 대기 잡 앞에 끼므로 걸린 잡의 배열 순서가 곧 차례다.
+    /// 워커는 배열 앞에서부터 기다리는 잡을 집고, 넣을 때 누른 순서대로 세우므로(`enqueue`) 걸린 잡의 배열 순서가 곧 차례다.
     func queueSpot(for jobID: String) -> (position: Int, total: Int)? {
         let active = jobs.filter(\.isActive)
         guard let index = active.firstIndex(where: { $0.id == jobID }) else { return nil }
         return (index + 1, active.count)
+    }
+
+    /// 리뷰를 누른 순서 번호. 1부터 오른다. 앱을 다시 켜면 처음부터지만 큐도 비어 있다.
+    func nextReviewRequestOrder() -> Int {
+        reviewRequestCount += 1
+        return reviewRequestCount
     }
 
     func cancel(jobID: String) {

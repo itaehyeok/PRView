@@ -163,11 +163,11 @@ extension AppModel {
             let rules = Set(chosen.flatMap { checks[$0.id]?.skippable ?? [] }.map { ExclusionPattern.file($0.path) })
             for rule in rules.sorted() { addExclusion(rule) }
         }
-        // 맨 앞에 하나씩 넣으면 순서가 뒤집힌다(enqueue 는 첫 대기 잡 앞에 넣는다) — 거꾸로 넣어 목록 순서를 지킨다.
-        for pr in chosen.reversed() {
+        // 큐는 넣은(누른) 순서대로 서므로 목록 순서 그대로 넣는다. 예전에는 enqueue 가 첫 대기 잡 앞에 끼워서 거꾸로 넣었다.
+        for pr in chosen {
             let choice = reviewModelChoice(for: pr)
             let skip = skipLargeFiles ? (checks[pr.id]?.skippable ?? []).map { ExclusionPattern.file($0.path) } : []
-            enqueue(pr: pr, trigger: .manual, front: true,
+            enqueue(pr: pr, trigger: .manual,
                     modelOverride: choice.model, effortOverride: choice.effort, deep: request.deep, skipPaths: skip)
         }
         Log.info("한꺼번에 리뷰 \(chosen.count)개\(request.deep ? " (전체 리뷰)" : "")"

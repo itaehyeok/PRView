@@ -29,6 +29,8 @@ struct ReviewJob: Identifiable, Sendable {
     /// enqueue 시점의 PR 스냅샷. 폴링으로 목록이 교체돼도 잡을 실행할 수 있어야 한다.
     var pr: PullRequestInfo
     var trigger: ReviewRecord.Trigger
+    /// 누른 순서(`AppModel.nextReviewRequestOrder`). 큐는 이 순서대로 선다(`enqueue`).
+    var requestOrder = 0
     /// 이 잡에 쓸 모델·effort(이 PR 에 고른 것 또는 기본값). nil 이면 설정의 기본값.
     var modelOverride: String?
     var effortOverride: String?
@@ -173,6 +175,8 @@ final class AppModel {
     var engineLoginInProgress = false
     @ObservationIgnored var engineLoginWatch: Task<Void, Never>?
     @ObservationIgnored var codexLoginWatch: Task<Void, Never>?
+    /// 리뷰를 누른 횟수 — 누른 순서 번호를 매긴다(`nextReviewRequestOrder`). 화면이 읽지 않아 관찰하지 않는다.
+    @ObservationIgnored var reviewRequestCount = 0
     /// 별칭 → 지금 CLI 가 부르는 모델. 없으면 기본 목록(`ClaudeModels.all`)을 보여 준다.
     var modelCatalog: ModelCatalog?
     /// '과거 버전 고르기' 에 쌓은 이름 — 계열이 새 버전으로 넘어간 앞 모델과 직접 입력한 이름.
@@ -2642,6 +2646,8 @@ struct PendingReviewSize: Identifiable {
     let totalLines: Int
     let modelOverride: String?
     let effortOverride: String?
+    /// 리뷰 버튼을 누른 순서 — 창에서 답한 뒤 큐에 넣을 때도 누른 때의 차례로 선다(`enqueue`).
+    var requestOrder: Int?
 
     init(pr: PullRequestInfo, deep: Bool, diff: ParsedDiff, modelOverride: String?, effortOverride: String?) {
         self.pr = pr
