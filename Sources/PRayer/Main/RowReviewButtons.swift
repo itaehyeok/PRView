@@ -87,6 +87,8 @@ struct RowCancelReviewButton: View {
 enum RowQueueStatus: Equatable {
     /// 돌고 있다 — 시작한 때부터 흐른 시간을 센다.
     case running(since: Date)
+    /// 돌기 시작했는데 그 레포의 PR 스냅샷을 처음 받는 중이다(전체 리뷰, 레포마다 한 번) — 클론 진행(0…1, `ReviewJob.cloneFraction`).
+    case cloning(fraction: Double)
     /// 기다린다 — 도는 잡을 1번째로 세어, 지금 걸린 잡(도는 것 + 기다리는 것) `total` 개 가운데 몇 번째인가(`AppModel.queueSpot`).
     case queued(position: Int, total: Int)
     /// 방금 끝났다 — `until` 까지 "Done" 을 보이고 시각으로 돌아간다. 알약이 사라지기만 하면 끝났는지 취소됐는지 갈리지 않는다.
@@ -110,6 +112,8 @@ enum RowQueueStatus: Equatable {
 /// - 도는 중과 기다리는 중은 같은 틀(아이콘 · 글자 · 값)에 색만 다르다 — 차례가 오면 회색 알약이 그 자리에서 파랗게 바뀐다.
 /// - 전체 리뷰·diff 는 가르지 않는다(사용자 결정). 무엇을 걸었는지는 취소 버튼 툴팁에 있다.
 /// - 순번에 "#" 를 쓰지 않는다 — 바로 옆 PR 번호(#128)로 읽힌다.
+/// - PR 스냅샷을 처음 받는 동안은 "Cloning · 45%" 로 시작해 "Reviewing · 0:42" 로 이어진다. 예전에는 왼쪽 칩이 "Cloning 45%"
+///   로 바뀌어 알약과 두 곳에 진행이 떴다(2026-11-30 사용자 결정으로 알약 한 곳에).
 /// - 마우스를 올리면 감추고 취소 버튼을 띄우므로(RowTrailingSlot) 알약에는 툴팁을 달지 않는다 — 떠도 볼 수 없다.
 struct RowQueuePill: View {
     let status: RowQueueStatus
@@ -122,7 +126,7 @@ struct RowQueuePill: View {
             icon
                 .frame(width: 10, height: 10)
             if !compact {
-                Text(isRunning ? "Reviewing" : "Queued")
+                Text(verbatim: label)
                     .fontWeight(.medium)
                 Text(verbatim: "·")
             }
@@ -144,10 +148,23 @@ struct RowQueuePill: View {
         .accessibilityLabel(accessibilityText)
     }
 
+    /// 도는 중인가 — 클론도 리뷰가 돌기 시작한 뒤의 단계라 같은 파랑이다.
     private var isRunning: Bool {
-        if case .running = status { return true }
-        return false
+        switch status {
+        case .running, .cloning: return true
+        case .queued, .finished: return false
+        }
     }
+
+    private var label: String {
+        switch status {
+        case .running: return "Reviewing"
+        case .cloning: return "Cloning"
+        case .queued, .finished: return "Queued"
+        }
+    }
+
+    private static func percent(_ fraction: Double) -> Int { Int((fraction * 100).rounded()) }
 
     @ViewBuilder
     private var icon: some View {
@@ -168,6 +185,9 @@ struct RowQueuePill: View {
             TimelineView(.periodic(from: since, by: 1)) { context in
                 Text(verbatim: Self.elapsed(context.date.timeIntervalSince(since)))
             }
+        case .cloning(let fraction):
+            Text(verbatim: "\(Self.percent(fraction))%")
+                .contentTransition(.numericText())
         case .queued(let position, let total):
             // 앞 리뷰가 끝나 순번이 줄면 숫자가 굴러 내려간다.
             Text(verbatim: "\(position) of \(total)")
@@ -180,6 +200,7 @@ struct RowQueuePill: View {
     private var accessibilityText: String {
         switch status {
         case .running(let since): return "리뷰 중, \(Self.elapsed(Date().timeIntervalSince(since))) 지남"
+        case .cloning(let fraction): return "리뷰 준비, PR 스냅샷 클론 \(Self.percent(fraction))%"
         case .queued(let position, let total): return "리뷰 대기, \(total)개 중 \(position)번째"
         case .finished: return "리뷰 끝남"
         }

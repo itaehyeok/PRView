@@ -738,24 +738,21 @@ struct PRRow: View {
             // 칩 줄과 제목을 한 덩어리로 묶어, 그 가운데를 아바타 정렬 기준(prTitleLine)으로 내보낸다.
             VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                // PR 스냅샷을 처음 받는 동안은 상태 칩 대신 "Cloning 45%" — 왜 오래 걸리는지 목록에서도 보이게.
-                if let fraction = job?.cloneFraction {
-                    CloneProgressChip(fraction: fraction)
-                } else {
-                    let isFlightSource = model.isFlightSource(pr)
-                    // 승인 뒤 아직 안 본 소식(AppModel+SinceApproval). 열면 사라진다.
-                    if model.listScope.kind == .myApprovals, model.hasApprovalNews(pr) {
-                        Circle()
-                            .fill(Color.blue)
-                            .frame(width: 7, height: 7)
-                            .help("승인 뒤 아직 안 본 소식이 있습니다 — 열면 사라집니다")
-                    }
-                    BadgeChip(result: badge)
-                        // Approve 칩은 이 배지 자리에서 뜬다(ApprovalFlight). 날 차례인 행만 적는다.
-                        .anchorPreference(key: ApprovalFlightAnchorsKey.self, value: .bounds) { anchor in
-                            isFlightSource ? ApprovalFlightAnchors(sources: [pr.id: anchor]) : ApprovalFlightAnchors()
-                        }
+                // PR 스냅샷을 처음 받는 동안("Cloning · 45%")도 칩은 그대로 둔다 — 진행은 오른쪽 알약 한 곳에만 보인다
+                // (2026-11-30 사용자 결정). 예전에는 이 칩 자리가 "Cloning 45%" 로 바뀌어 알약과 두 곳에 진행이 떴다.
+                let isFlightSource = model.isFlightSource(pr)
+                // 승인 뒤 아직 안 본 소식(AppModel+SinceApproval). 열면 사라진다.
+                if model.listScope.kind == .myApprovals, model.hasApprovalNews(pr) {
+                    Circle()
+                        .fill(Color.blue)
+                        .frame(width: 7, height: 7)
+                        .help("승인 뒤 아직 안 본 소식이 있습니다 — 열면 사라집니다")
                 }
+                BadgeChip(result: badge)
+                    // Approve 칩은 이 배지 자리에서 뜬다(ApprovalFlight). 날 차례인 행만 적는다.
+                    .anchorPreference(key: ApprovalFlightAnchorsKey.self, value: .bounds) { anchor in
+                        isFlightSource ? ApprovalFlightAnchors(sources: [pr.id: anchor]) : ApprovalFlightAnchors()
+                    }
                 // 자릿수 구분자가 붙지 않게 verbatim(PRDetailView 주석 참고). 접히지 않게 둔다 — 좁은 목록에서 마우스를
                 // 올린 행의 버튼에 밀려 `#298` / `3` 두 줄로 접히며 행 높이가 늘었다(사용자 지적, 2026-11-03).
                 Text(verbatim: "#\(pr.number)")
@@ -830,6 +827,10 @@ struct PRRow: View {
         guard let job else { return nil }
         switch job.state {
         case .running:
+            // 그 레포의 PR 스냅샷을 처음 받는 동안은 흐른 시간 대신 클론 진행 — 왜 오래 걸리는지 보이게.
+            if let fraction = job.cloneFraction {
+                return .cloning(fraction: fraction)
+            }
             return .running(since: job.startedAt ?? job.phaseAt)
         case .queued:
             return model.queueSpot(for: job.id).map { .queued(position: $0.position, total: $0.total) }
@@ -1372,28 +1373,6 @@ struct ActivityRow: View {
             .joined(separator: " · ")
         guard let excerpt = activity.excerpt else { return head }
         return "\(head)\n\n\"\(excerpt)\""
-    }
-}
-
-/// 목록 행의 "Cloning 45%". 뱃지와 같은 모양으로 그 자리에 대신 선다.
-struct CloneProgressChip: View {
-    let fraction: Double
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "arrow.down.circle")
-                .font(.caption2)
-            Text("Cloning \(Int((fraction * 100).rounded()))%")
-                .font(.caption2.weight(.medium).monospacedDigit())
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .foregroundStyle(Color.blue)
-        .background(Color.blue.opacity(0.14), in: Capsule())
-        .overlay { Capsule().stroke(Color.blue.opacity(0.35), lineWidth: 0.5) }
-        .fixedSize(horizontal: true, vertical: false)
-        .help("전체 리뷰를 위해 PR 스냅샷을 처음 클론하는 중입니다")
     }
 }
 
