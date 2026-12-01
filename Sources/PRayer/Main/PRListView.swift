@@ -718,7 +718,8 @@ struct PRRow: View {
         let badge = model.badge(for: pr, showsReviewing: false)
         let job = model.job(for: pr)
         let activeJob = job.flatMap { $0.isActive ? $0 : nil }
-        // 마우스를 올리면 띄울 행 버튼 — 도는 중·대기 중이면 취소, 리뷰 전이면 리뷰. 좁아서 시각을 뺀 행에도 띄운다.
+        // 마우스를 올리면 띄울 행 버튼 — 도는 중·대기 중이면 취소(알약에 올릴 때), 리뷰 전이면 리뷰(행에 올릴 때).
+        // 좁아서 시각을 뺀 행에도 띄운다.
         let rowAction: RowAction? = activeJob.map { .cancel(jobID: $0.id, isQueued: $0.state == .queued, deep: $0.deep) }
             ?? (badge.badge == .notReviewed && pr.isOpen ? .review : nil)
         // 작성자 아바타를 행의 첫 요소로 둔다 — 이름을 읽지 않아도 색과 머리글자로 잡히게.
@@ -760,8 +761,8 @@ struct PRRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .fixedSize()
-                // 시각 자리 — 리뷰가 걸려 있으면 시각 대신 진행 알약을 늘 보이고, 마우스를 올리면 그 위에 리뷰 버튼(리뷰 전)이나
-                // 취소 버튼(도는 중·대기 중)을 겹쳐 띄운다(RowTrailingSlot).
+                // 시각 자리 — 리뷰가 걸려 있으면 시각 대신 진행 알약을 늘 보인다. 리뷰 전이면 행에 마우스를 올릴 때 리뷰 버튼을,
+                // 도는 중·대기 중이면 알약에 올릴 때 취소 버튼을 그 자리에 겹쳐 띄운다(RowTrailingSlot).
                 // 마지막 활동 시각은 따로 찍지 않는다 — 아래 Recent activity 첫 줄이 곧 그 시각이다.
                 RowTrailingSlot(pr: pr, action: rowAction, hover: hover, time: createdTime, status: queueStatus(job))
                 // 처리를 마쳐 곧 빠지는 PR. 사라질 때까지 줄어드는 고리를 보여 준다.
@@ -950,7 +951,7 @@ final class RowHover {
 }
 
 /// 목록 행 첫 줄 오른쪽 — 평소엔 만든(승인한) 시각(리뷰가 걸려 있으면 진행 알약), 마우스를 올리면 그 자리에 행 버튼
-/// (리뷰 전이면 리뷰 · 도는 중·기다리는 중이면 취소).
+/// (리뷰 전이면 행에 올릴 때 리뷰 · 도는 중·기다리는 중이면 알약에 올릴 때 취소).
 ///
 /// 버튼은 행을 그릴 때 미리 만들어 시각 위에 겹쳐(overlay) 두고, 마우스가 올라오면 시각과 버튼의 **투명도만** 맞바꾼다. 마우스
 /// 상태는 이 뷰도 읽지 않는다 — 투명도를 바꾸는 감싸개(HoverReveal)만 읽는다. 버튼은 상태 칩보다 낮아(RowReviewButtonStyle) 줄
@@ -979,20 +980,49 @@ private struct RowTrailingSlot: View {
     /// 리뷰가 걸려 있으면 시각 대신 진행 알약(RowQueuePill)이나 "Done"(RowDoneLabel)을 그린다. 좁아서 시각을 뺀 행에도 그린다.
     let status: RowQueueStatus?
 
+    /// 진행 알약 위에 마우스가 있나. 도는 중·기다리는 중 행은 행이 아니라 알약에 올려야 취소 버튼이 뜬다(pillWithCancel).
+    /// `hover` 와 같이 이 뷰는 읽지 않고 HoverReveal 만 읽는다.
+    @State private var pillHover = RowHover()
+
     var body: some View {
         let forced = DebugLaunch.rowReviewButtons == pr.number
-        // 버튼이 뜨면 알약·시각은 자리만 남기고 감춘다 — 빼면 줄 배치가 바뀐다.
-        // 버튼이 없는 행은 마우스와 무관하다 — 감싸개에 hover 를 넘기지 않아 아예 읽지 않는다.
-        resting(reveal: HoverReveal(hover: action == nil ? nil : hover, forced: forced, showsOnHover: false))
-        .overlay(alignment: .trailing) {
-            if let action {
-                // 자리가 모자라면 버튼 글자를 줄인다("전체 리뷰" → "전체") — 배지·번호는 줄이지 않는다(PRRowDensity).
-                ViewThatFits(in: .horizontal) {
-                    slot(action, compact: false)
-                    slot(action, compact: true)
-                }
-                .modifier(HoverReveal(hover: hover, forced: forced, showsOnHover: true))
+        if case .cancel(let jobID, let isQueued, let deep)? = action, let status, status.drawsPill {
+            // 자리가 모자라면 "Reviewing"·"리뷰 취소" 를 함께 줄인다 — 둘이 같은 자리에서 맞바뀐다.
+            ViewThatFits(in: .horizontal) {
+                pillWithCancel(status, jobID: jobID, isQueued: isQueued, deep: deep, compact: false, forced: forced)
+                pillWithCancel(status, jobID: jobID, isQueued: isQueued, deep: deep, compact: true, forced: forced)
             }
+        } else {
+            // 버튼이 뜨면 알약·시각은 자리만 남기고 감춘다 — 빼면 줄 배치가 바뀐다.
+            // 버튼이 없는 행은 마우스와 무관하다 — 감싸개에 hover 를 넘기지 않아 아예 읽지 않는다.
+            resting(reveal: HoverReveal(hover: action == nil ? nil : hover, forced: forced, showsOnHover: false))
+            .overlay(alignment: .trailing) {
+                if let action {
+                    // 자리가 모자라면 버튼 글자를 줄인다("전체 리뷰" → "전체") — 배지·번호는 줄이지 않는다(PRRowDensity).
+                    ViewThatFits(in: .horizontal) {
+                        slot(action, compact: false)
+                        slot(action, compact: true)
+                    }
+                    .modifier(HoverReveal(hover: hover, forced: forced, showsOnHover: true))
+                }
+            }
+        }
+    }
+
+    /// 진행 알약과 그 자리에 겹친 취소 버튼 — 알약에 마우스를 올릴 때만 맞바꾼다(2026-12-01 사용자 결정). 예전에는 행 어디에
+    /// 올려도 취소 버튼이 떠서, 목록을 훑기만 해도 알약이 사라지고 몇 번째로 기다리는지가 가려졌다.
+    /// 마우스를 받는 곳은 알약과 버튼을 겹친 틀 전체다 — 버튼이 떠서 알약이 숨어도(누르기를 안 받아도) 그 틀 안이면 버튼이 남는다.
+    private func pillWithCancel(_ status: RowQueueStatus, jobID: String, isQueued: Bool, deep: Bool, compact: Bool, forced: Bool) -> some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 4)
+            ZStack(alignment: .trailing) {
+                RowQueuePill(status: status, compact: compact)
+                    .modifier(HoverReveal(hover: pillHover, forced: forced, showsOnHover: false))
+                RowCancelReviewButton(jobID: jobID, isQueued: isQueued, deep: deep, compact: compact)
+                    .modifier(HoverReveal(hover: pillHover, forced: forced, showsOnHover: true))
+            }
+            .contentShape(Rectangle())
+            .onHover { pillHover.isOn = $0 }
         }
     }
 
