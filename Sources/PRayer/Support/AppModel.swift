@@ -376,7 +376,11 @@ final class AppModel {
     /// 상세 칸에 팀 통계를 보이는가(툴바 "통계").
     var showingTeamStats = false
     /// 목록 칸에 PR 대신 나를 부른 글의 기록을 보이는가(탭 줄의 "@ Mentions", MentionListPane). 다른 탭을 누르면 꺼진다.
-    var showingMentions = false
+    var showingMentions = false {
+        didSet {
+            if showingMentions, !oldValue { recordUsage(.mentionsOpen) }
+        }
+    }
     /// 통계를 열 때 고르고 있던 PR. 통계 버튼으로 닫으면 이 PR 로 돌아간다.
     @ObservationIgnored var prBeforeTeamStats: String?
     /// 통계 화면의 기간·받은 재료. 화면이 아니라 여기 둔다 — PR 을 보다 돌아올 때마다 다시 받지 않게.

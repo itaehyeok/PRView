@@ -48,6 +48,12 @@ public struct UsageStats: Codable, Sendable, Equatable {
         case chatModel = "chat.model"
         /// 대화창 입력 줄의 Effort 칸에서 단계를 골랐다.
         case chatEffort = "chat.effort"
+        /// 탭 줄의 "@ Mentions"(나를 부른 글의 기록)를 열었다 — 탭·⌘4.
+        case mentionsOpen = "mentions.open"
+        /// Mentions 탭의 줄을 눌러 그 글로 갔다.
+        case mentionsRowOpen = "mentions.rowOpen"
+        /// Mentions 탭의 "모두 확인" 을 눌렀다.
+        case mentionsMarkAll = "mentions.markAll"
     }
 
     /// 마지막으로 보낸 것. 설정의 "보낸 내용 보기" 가 본문을 글자 그대로 보인다.

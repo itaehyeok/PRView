@@ -75,6 +75,7 @@ struct MentionListPane: View {
                         ForEach(records) { record in
                             MentionRow(record: record, isOpened: record.id == openedID) {
                                 openedID = record.id
+                                model.recordUsage(.mentionsRowOpen)
                                 model.openMention(prKey: record.prKey, entryID: record.entryID)
                             }
                             .padding(.horizontal, 6)
@@ -94,7 +95,10 @@ struct MentionListPane: View {
             Spacer(minLength: 0)
             // 다 확인했으면 단추를 빼둔다 — 눌러도 할 일이 없다.
             if unread > 0 {
-                Button("모두 확인") { model.markAllMentionsRead() }
+                Button("모두 확인") {
+                    model.recordUsage(.mentionsMarkAll)
+                    model.markAllMentionsRead()
+                }
                     .buttonStyle(.link)
                     .font(.caption)
             }
