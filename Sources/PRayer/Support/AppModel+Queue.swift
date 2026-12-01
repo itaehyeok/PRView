@@ -267,13 +267,16 @@ extension AppModel {
     ///   바뀌었으면 묻는다. 빈 배열은 "전부 리뷰", 값이 있으면 이번 리뷰에서만 그 파일의 내용을 뺀다(파일명·줄 수는 간다).
     /// - Parameter requestOrder: 누른 순서(`nextReviewRequestOrder`). nil 이면 지금 누른 것으로 새로 받는다 — diff 를 받느라 다시
     ///   들어올 때는 처음 받은 번호를 넘겨, 늦게 들어와도 누른 순서대로 선다(`enqueue`).
+    /// - Parameter rowClockStart: diff 를 기다리는 동안 목록 알약이 "Reviewing" 으로 세던 시계의 시작(누른 때). 곧바로 돌면
+    ///   그 시계를 이어 센다(`ReviewJob.rowClockStart`).
     func reviewNow(pr: PullRequestInfo, deep: Bool = false, snapshotConfirmed: Bool = false, skipPaths: [String]? = nil,
-                   requestOrder: Int? = nil) {
+                   requestOrder: Int? = nil, rowClockStart: Date? = nil) {
         guard pr.isOpen else {
             banner = Banner(kind: .warning, message: "닫힌 PR 은 리뷰할 수 없습니다.")
             return
         }
-        let order = requestOrder ?? nextReviewRequestOrder()
+        // diff 를 기다리는 같은 PR 을 또 누르면 처음 누른 차례를 그대로 쓴다.
+        let order = requestOrder ?? pendingRowReviews[pr.id]?.requestOrder ?? nextReviewRequestOrder()
         if deep, !snapshotConfirmed, case .needsSnapshot(let missing) = reviewSource(for: pr.repo) {
             pendingSnapshotClone = PendingSnapshotClone(pr: pr, missingLinkedPath: missing)
             return
@@ -283,11 +286,28 @@ extension AppModel {
             guard let diff = parsedDiff(for: pr) else {
                 // 목록에서 바로 누르면 diff 를 아직 안 받았을 수 있다. 받아 본 뒤 다시 들어온다 — 못 받으면 고를 파일 목록을
                 // 만들 수 없으니 묻지 않고 진행한다.
+                guard !jobs.contains(where: { $0.id == pr.id && $0.isActive }) else {
+                    // 이미 걸려 있다 — 기다려 봐야 enqueue 가 넣지 않는다. 워커만 깨운다(enqueue 와 같다).
+                    startWorkerIfNeeded()
+                    return
+                }
+                // 받는 동안(보통 1~2초)도 목록 행에는 진행 알약을 먼저 띄운다 — 낙관적 표시(pendingRowReviews, 2026-12-01
+                // 사용자 요청). 예전에는 diff 를 받은 뒤 큐에 들어가서야 알약이 떠, 누른 게 먹혔는지 알 수 없었다.
+                pendingRowReviews[pr.id] = PendingRowReview(number: pr.number, requestOrder: order, deep: deep,
+                                                            pressedAt: pendingRowReviews[pr.id]?.pressedAt ?? Date())
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     let loaded = await self.waitForDiff(for: pr)
-                    self.reviewNow(pr: pr, deep: deep, snapshotConfirmed: true, skipPaths: loaded == nil ? [] : nil,
-                                   requestOrder: order)
+                    // 그사이 알약에서 취소했으면 요청이 지워져 있다 — 넣지 않는다(되돌림). 같은 PR 을 또 눌러 두 번 기다렸으면
+                    // 먼저 돌아온 쪽이 요청을 가져가고 다른 쪽은 여기서 물러난다. 또 누른 쪽의 전체·diff 를 따른다.
+                    guard let pending = self.pendingRowReviews[pr.id], pending.requestOrder == order else { return }
+                    // 알약이 지금 "Reviewing" 으로 세고 있으면(돌 차례 1번) 그 시계를 잡에 넘긴다.
+                    let clock = self.queueSpot(for: pr.id)?.position == 1 ? pending.pressedAt : nil
+                    // 요청을 지우고 같은 차례에 다시 들어간다 — 큐에 바로 넣으면 진짜 잡이 알약을 이어받고, 리뷰 전 창이
+                    // 뜨면 알약은 내려간다(창에서 고른 뒤 넣는다).
+                    self.pendingRowReviews[pr.id] = nil
+                    self.reviewNow(pr: pr, deep: pending.deep, snapshotConfirmed: true, skipPaths: loaded == nil ? [] : nil,
+                                   requestOrder: order, rowClockStart: clock)
                 }
                 return
             }
@@ -299,7 +319,7 @@ extension AppModel {
                 return
             }
         }
-        enqueue(pr: pr, trigger: .manual, requestOrder: order,
+        enqueue(pr: pr, trigger: .manual, requestOrder: order, rowClockStart: rowClockStart,
                 modelOverride: choice.model, effortOverride: choice.effort, deep: deep, skipPaths: skipPaths ?? [])
     }
 
@@ -474,9 +494,13 @@ extension AppModel {
     /// 것이다. 자동 리뷰가 없어진 뒤로는 나중에 누른 리뷰가 먼저 돌았다(목록에서 둘째·셋째로 건 것의 순번이 뒤바뀜, 사용자
     /// 지적 2026-11-30). 번호로 세우는 까닭은 목록에서 바로 누르면 diff 를 받은 뒤에야 여기 오기 때문이다 — 먼저 눌렀는데
     /// diff 가 늦게 오면 나중에 누른 대기 잡 앞에 낀다.
-    func enqueue(pr: PullRequestInfo, trigger: ReviewRecord.Trigger, requestOrder: Int? = nil,
+    ///
+    /// 큐에 들어가면 diff 를 기다리던 요청(`pendingRowReviews`)은 지운다 — 이제 진짜 잡이 목록 알약을 이어받는다.
+    /// - Parameter rowClockStart: 목록 알약이 미리 "Reviewing" 으로 세던 시계의 시작. 곧바로 돌 때만 잡에 넘긴다.
+    func enqueue(pr: PullRequestInfo, trigger: ReviewRecord.Trigger, requestOrder: Int? = nil, rowClockStart: Date? = nil,
                  modelOverride: String? = nil, effortOverride: String? = nil, deep: Bool = false,
                  skipPaths: [String] = []) {
+        pendingRowReviews[pr.id] = nil
         if jobs.contains(where: { $0.id == pr.id && $0.isActive }) {
             // 이미 큐에 있어도 워커가 멈춰 있을 수 있다(예: 잠자기 후). 반드시 다시 깨운다.
             startWorkerIfNeeded()
@@ -488,6 +512,10 @@ extension AppModel {
                             skipPaths: skipPaths)
         job.engine = ReviewEngineKind(model: modelOverride ?? settings.model)
         job.requestOrder = requestOrder ?? nextReviewRequestOrder()
+        // 걸린 잡이 없으면 곧바로 돈다 — 그때만 미리 세던 시계를 잇는다. 앞에 걸린 잡이 있으면 기다렸다 돌 때 새로 센다.
+        if !jobs.contains(where: \.isActive) {
+            job.rowClockStart = rowClockStart
+        }
         // 나중에 누른 대기 잡이 있으면 그 앞에, 없으면 맨 뒤에. 도는 잡·끝난 잡은 대기가 아니라 건드리지 않는다.
         let index = jobs.firstIndex { $0.state == .queued && $0.requestOrder > job.requestOrder } ?? jobs.endIndex
         jobs.insert(job, at: index)
@@ -498,10 +526,22 @@ extension AppModel {
 
     /// 목록 행 알약(RowQueuePill)의 "Queued · 2 of 3" — 도는 잡을 1번째로 세고, 지금 걸린 잡(도는 것 + 기다리는 것) 전체가 total.
     /// 워커는 배열 앞에서부터 기다리는 잡을 집고, 넣을 때 누른 순서대로 세우므로(`enqueue`) 걸린 잡의 배열 순서가 곧 차례다.
+    /// diff 를 기다리느라 아직 큐에 못 들어간 요청(`pendingRowReviews`)도 들어갈 자리(누른 순서)에 끼워 센다 — 누르자마자
+    /// 뜨는 알약이 들어간 뒤의 순번과 같게.
     func queueSpot(for jobID: String) -> (position: Int, total: Int)? {
         let active = jobs.filter(\.isActive)
-        guard let index = active.firstIndex(where: { $0.id == jobID }) else { return nil }
-        return (index + 1, active.count)
+        let line: [String]
+        if pendingRowReviews.isEmpty {
+            line = active.map(\.id)
+        } else {
+            let running = active.filter { $0.state != .queued }.map(\.id)
+            let waiting = active.filter { $0.state == .queued }.map { (order: $0.requestOrder, id: $0.id) }
+                + pendingRowReviews.filter { id, _ in !active.contains { $0.id == id } }
+                    .map { (order: $0.value.requestOrder, id: $0.key) }
+            line = running + waiting.sorted { $0.order < $1.order }.map(\.id)
+        }
+        guard let index = line.firstIndex(of: jobID) else { return nil }
+        return (index + 1, line.count)
     }
 
     /// 리뷰를 누른 순서 번호. 1부터 오른다. 앱을 다시 켜면 처음부터지만 큐도 비어 있다.
@@ -517,9 +557,12 @@ extension AppModel {
     /// 사용자가 누른 취소. 끝나면 무엇을 멈췄는지 잠깐 알리고 저절로 사라진다(정보 알림) — 사용자가 한 일이라 오래 남길
     /// 까닭이 없다. 여럿을 한꺼번에 거두면 알림은 하나로 모은다(하나씩 띄우면 마지막 번호만 남는다).
     /// 멈추는 순간 끊긴 프로세스가 오류로 끝나도 실패로 치지 않는다(`run(job:)` 의 취소 처리).
+    ///
+    /// diff 를 기다리느라 아직 큐에 못 들어간 요청(`pendingRowReviews`)은 지우기만 한다 — diff 가 와도 넣지 않는다(reviewNow).
     func cancel(jobIDs: [String]) {
         let targets = jobIDs.compactMap { id in jobs.last(where: { $0.id == id && $0.isActive }) }
-        guard !targets.isEmpty else { return }
+        let dropped = jobIDs.compactMap { pendingRowReviews.removeValue(forKey: $0) }
+        guard !targets.isEmpty || !dropped.isEmpty else { return }
         for job in targets {
             if job.state == .running {
                 runningTask?.cancel()
@@ -528,10 +571,12 @@ extension AppModel {
             }
         }
         let message: String
-        if let only = targets.first, targets.count == 1 {
+        if let only = targets.first, targets.count == 1, dropped.isEmpty {
             message = only.state == .running ? "#\(only.number) 리뷰를 취소했습니다." : "#\(only.number) 리뷰를 큐에서 뺐습니다."
+        } else if let only = dropped.first, dropped.count == 1, targets.isEmpty {
+            message = "#\(only.number) 리뷰를 큐에서 뺐습니다."
         } else {
-            message = "리뷰 \(targets.count)개를 취소했습니다."
+            message = "리뷰 \(targets.count + dropped.count)개를 취소했습니다."
         }
         banner = Banner(kind: .info, message: message)
         recordUsage(.reviewCancel)

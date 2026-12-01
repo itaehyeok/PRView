@@ -718,9 +718,13 @@ struct PRRow: View {
         let badge = model.badge(for: pr, showsReviewing: false)
         let job = model.job(for: pr)
         let activeJob = job.flatMap { $0.isActive ? $0 : nil }
+        // 눌렀지만 diff 를 받느라 아직 큐에 못 들어간 리뷰. 그동안도 알약을 먼저 띄우고 취소도 받는다 — 낙관적 표시
+        // (AppModel.pendingRowReviews). 들어가면 진짜 잡이 이어받는다.
+        let pending = activeJob == nil ? model.pendingRowReviews[pr.id] : nil
         // 마우스를 올리면 띄울 행 버튼 — 도는 중·대기 중이면 취소(알약에 올릴 때), 리뷰 전이면 리뷰(행에 올릴 때).
-        // 좁아서 시각을 뺀 행에도 띄운다.
+        // 좁아서 시각을 뺀 행에도 띄운다. 잡 id 는 PR id 라 큐에 들어가기 전의 요청도 같은 id 로 취소한다.
         let rowAction: RowAction? = activeJob.map { .cancel(jobID: $0.id, isQueued: $0.state == .queued, deep: $0.deep) }
+            ?? pending.map { .cancel(jobID: pr.id, isQueued: true, deep: $0.deep) }
             ?? (badge.badge == .notReviewed && pr.isOpen ? .review : nil)
         // 작성자 아바타를 행의 첫 요소로 둔다 — 이름을 읽지 않아도 색과 머리글자로 잡히게.
         // 높이는 **상태 칩 줄 + 제목을 합친 덩어리의 가운데**에 맞춘다(사용자 결정, 2026-10-20).
@@ -764,7 +768,8 @@ struct PRRow: View {
                 // 시각 자리 — 리뷰가 걸려 있으면 시각 대신 진행 알약을 늘 보인다. 리뷰 전이면 행에 마우스를 올릴 때 리뷰 버튼을,
                 // 도는 중·대기 중이면 알약에 올릴 때 취소 버튼을 그 자리에 겹쳐 띄운다(RowTrailingSlot).
                 // 마지막 활동 시각은 따로 찍지 않는다 — 아래 Recent activity 첫 줄이 곧 그 시각이다.
-                RowTrailingSlot(pr: pr, action: rowAction, hover: hover, time: createdTime, status: queueStatus(job))
+                RowTrailingSlot(pr: pr, action: rowAction, hover: hover, time: createdTime,
+                                status: pending.map(pendingStatus) ?? queueStatus(job))
                 // 처리를 마쳐 곧 빠지는 PR. 사라질 때까지 줄어드는 고리를 보여 준다.
                 if let deadline = model.leavingDeadline(for: pr) {
                     RemovalCountdown(deadline: deadline, total: AppModel.removalGrace)
@@ -832,7 +837,8 @@ struct PRRow: View {
             if let fraction = job.cloneFraction {
                 return .cloning(fraction: fraction)
             }
-            return .running(since: job.startedAt ?? job.phaseAt)
+            // 누르자마자 미리 "Reviewing" 으로 세던 잡이면 그 시계를 잇는다 — 시작 때로 다시 세면 시계가 뒤로 돈다.
+            return .running(since: job.rowClockStart ?? job.startedAt ?? job.phaseAt)
         case .queued:
             return model.queueSpot(for: job.id).map { .queued(position: $0.position, total: $0.total) }
         case .done:
@@ -841,6 +847,13 @@ struct PRRow: View {
         case .failed, .cancelled:
             return nil
         }
+    }
+
+    /// 큐에 들어가기 전 요청의 알약 — 들어가면 될 모습을 미리 그린다. 돌 차례 1번이면 "Reviewing"(누른 때부터), 앞에 걸린
+    /// 리뷰가 있으면 "Queued · N of M"(`queueSpot` 이 누른 순서대로 끼워 센다).
+    private func pendingStatus(_ pending: PendingRowReview) -> RowQueueStatus? {
+        guard let spot = model.queueSpot(for: pr.id) else { return nil }
+        return spot.position == 1 ? .running(since: pending.pressedAt) : .queued(position: spot.position, total: spot.total)
     }
 
     /// 첫 줄 오른쪽 시각. 좁은 목록(PRRowDensity.tight)에서는 뺀다.

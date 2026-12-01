@@ -54,6 +54,9 @@ struct ReviewJob: Identifiable, Sendable {
     var clonedSnapshot = false
     var queuedAt: Date = Date()
     var startedAt: Date?
+    /// 목록 알약의 "Reviewing" 시계를 어디서부터 셀까. 누르자마자 낙관적으로 Reviewing 을 띄웠던 잡은 누른 때다 —
+    /// 시작 때(`startedAt`)로 다시 세면 diff 를 기다린 몇 초만큼 시계가 뒤로 돈다. 그 밖에는 nil(시작 때부터).
+    var rowClockStart: Date?
     var message: String?
 
     var isActive: Bool { state == .queued || state == .running }
@@ -393,6 +396,9 @@ final class AppModel {
     var slackChannelsError: SlackConnectorError?
     /// 변경이 많아 리뷰 전 창(ReviewSizeSheet)의 답을 기다리는 리뷰. 값이 있으면 창이 뜬다.
     var pendingReviewSize: PendingReviewSize?
+    /// 리뷰를 눌렀지만 diff 를 받느라 아직 큐에 넣지 못한 요청(키: PR id). 목록 행은 이것으로 누르자마자 진행 알약을 먼저
+    /// 띄운다 — 낙관적 표시(PRRow). 큐에 들어가면 진짜 잡이 이어받고, 그사이 알약에서 취소하면 지워져 넣지 않는다.
+    var pendingRowReviews: [String: PendingRowReview] = [:]
     /// PR 마다 리뷰 전 창에서 체크를 푼 파일. 같은 PR 을 다시 리뷰할 때(새 커밋 등) 그대로 풀린 채로 연다.
     /// 앱을 끄면 잊는다 — 같은 날 다시 리뷰할 때 고르기를 되풀이하지 않게 하려는 것이라 저장까지 하지 않았다.
     var reviewSizeSkips: [String: Set<String>] = [:]
@@ -2636,6 +2642,16 @@ struct PendingCloneAction: Identifiable {
 
 /// 리뷰 버튼을 눌렀는데 변경이 커서 확인 창(ReviewSizeSheet)의 답을 기다리는 리뷰 — 변경이 확인 창 기준보다 많거나,
 /// 한 파일이 1,000줄 넘게 바뀌었다.
+/// 큐에 넣기 전의 리뷰 요청(`AppModel.pendingRowReviews`).
+struct PendingRowReview: Equatable {
+    let number: Int
+    /// 누른 순서 — 큐에 넣을 때도 이 차례로 선다(`enqueue`). 알약의 "Queued · 2 of 3" 도 이것으로 센다(`queueSpot`).
+    let requestOrder: Int
+    let deep: Bool
+    /// 누른 때. 곧바로 돌 차례면 알약의 "Reviewing" 시계를 여기서부터 센다(`ReviewJob.rowClockStart`).
+    let pressedAt: Date
+}
+
 struct PendingReviewSize: Identifiable {
     let pr: PullRequestInfo
     let deep: Bool
