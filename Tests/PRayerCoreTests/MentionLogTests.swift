@@ -199,4 +199,33 @@ final class MentionLogTests: XCTestCase {
         decoder.dateDecodingStrategy = .iso8601
         XCTAssertEqual(try decoder.decode(MentionLog.self, from: encoder.encode(log)), log)
     }
+
+    // MARK: - 지난 멘션 채우기
+
+    func testBackfillQuerySearchesOpenAndClosedWithinWindow() {
+        let now = base
+        let query = MentionLog.backfillQuery(repos: [RepoID(owner: "acme", name: "app")], viewer: me, now: now)
+        XCTAssertTrue(query.contains("repo:acme/app"))
+        XCTAssertTrue(query.contains("mentions:\(me)"))
+        // 열림·닫힘 모두 — 닫힘만 보는 따라잡기와 다르다.
+        XCTAssertFalse(query.contains("is:closed"))
+        XCTAssertFalse(query.contains("is:open"))
+        // 기간 없이 긁으면 502 — 30일로 건다.
+        XCTAssertTrue(query.contains("updated:>=\(now.addingTimeInterval(-MentionLog.backfillWindow).ISO8601Format())"))
+    }
+
+    func testOldFileWithoutBackfillDecodesAsNotBackfilled() throws {
+        let old = #"{"since": 700000000, "records": []}"#
+        let log = try JSONDecoder().decode(MentionLog.self, from: Data(old.utf8))
+        XCTAssertNil(log.backfilledAt)
+    }
+
+    func testBackfilledMentionsBeforeSinceAreRead() {
+        var log = MentionLog(since: at(100))
+        let old = pr(comments: [PRIssueComment(author: other, body: "@\(me) 확인 부탁", createdAt: at(10))])
+        let added = log.absorb([old], viewer: me, now: at(200))
+        XCTAssertTrue(added.isEmpty)
+        XCTAssertEqual(log.records.count, 1)
+        XCTAssertEqual(log.records.first?.isRead, true)
+    }
 }

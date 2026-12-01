@@ -83,6 +83,26 @@ extension AppModel {
         }
     }
 
+    /// 지난 멘션을 한 번 채운다(`MentionLog.backfillQuery`, 최근 30일 · 열림·닫힘 모두 · 50건). 받는 목록은 열린 PR 만 보고
+    /// 따라잡기는 지난번에 본 뒤 닫힌 것만 보니, 그 전에 머지된 PR 의 멘션은 어디서도 안 들어왔다 — 기록이 빈 채로 시작했다.
+    /// 처음 켠 때(`since`) 전에 달린 것은 확인한 것으로 들어가 알림도 안 간다(`absorb`). 실패하면 다음에 켤 때 다시 한다.
+    func backfillMentionsIfNeeded() async {
+        guard !DemoMode.isOn, mentionLog?.backfilledAt == nil, let login = githubAccount?.login else { return }
+        let repos = settings.enabledRepos.map(\.repo)
+        guard !repos.isEmpty else { return }
+        do {
+            let slice = try await github.searchSlice(query: MentionLog.backfillQuery(repos: repos, viewer: login), pageSize: 50)
+            let added = absorbMentions(from: slice.prs)
+            guard var log = mentionLog else { return }
+            log.backfilledAt = Date()
+            mentionLog = log
+            save(mentionLog: log)
+            Log.info("지난 멘션 채움 — PR \(slice.prs.count)건, 새 기록 \(added.count)건(안 읽음), 전체 \(log.records.count)건", "app")
+        } catch {
+            Log.info("지난 멘션 채우기 실패: \(error.localizedDescription)", "app")
+        }
+    }
+
     // MARK: - 찾아가기·확인
 
     /// Mentions 탭의 줄·멘션 알림 — 그 PR 을 고르고 개요 탭의 그 글로 간다. 지금 탭 목록에 없는 PR(닫힘·다른 탭)이면 받아 온다.

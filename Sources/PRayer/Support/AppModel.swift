@@ -1289,6 +1289,7 @@ final class AppModel {
             await refresh(reloadThresholds: true)
             startPolling()
             await catchUpMentions(since: lastSeenBeforeLaunch)
+            await backfillMentionsIfNeeded()
         }
         await store.pruneDiffCache()
         await checkForUpdateIfDue()

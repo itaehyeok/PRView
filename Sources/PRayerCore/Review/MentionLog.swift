@@ -63,6 +63,9 @@ public struct MentionLog: Codable, Sendable, Equatable {
     public var since: Date
     /// 새것이 앞이다.
     public var records: [MentionRecord]
+    /// 지난 멘션을 한 번 채운 때(`backfillQuery`). nil 이면 아직 — 켤 때 채운다. 처음엔 받는 목록(열린 PR)만 보니, 그 전에 닫히거나
+    /// 머지된 PR 의 멘션이 빠져 기록이 빈 채로 시작했다(11-23 작업본 실측). 예전 파일에는 이 키가 없어 nil 로 읽힌다.
+    public var backfilledAt: Date?
 
     /// 이만큼 지난 기록은 버린다. 무한히 쌓이면 파일이 계속 커진다.
     public static let memory: TimeInterval = 90 * 24 * 3600
@@ -156,6 +159,17 @@ public struct MentionLog: Codable, Sendable, Equatable {
     /// 앱이 꺼져 있거나 잠든 동안 닫히거나 머지된 PR 에서 나를 부른 것을 찾는 검색. 열린 PR 은 늘 받는 리뷰 대기 목록에 들어
     /// 있으니 닫힌 것만 묻는다(머지도 닫힘이다). `mentions:` 는 본문·코멘트에서 그 사람을 부른 PR 을 찾는다.
     /// 마지막으로 목록을 본 시각 이후에 움직인 것만 — 그 전 것은 그때 목록에서 이미 봤다.
+    /// 지난 멘션을 한 번 채우는 검색 — 그 기간에 움직인 PR 가운데 나를 부른 것, 열림·닫힘 모두. 기간 없이 긁으면 결과가 많아
+    /// GitHub 이 502 로 끊으므로(CLAUDE.md 함정) 기간을 건다.
+    public static let backfillWindow: TimeInterval = 30 * 24 * 3600
+
+    public static func backfillQuery(repos: [RepoID], viewer: String, now: Date = Date()) -> String {
+        var parts = repos.map { "repo:\($0.full)" }
+        let since = now.addingTimeInterval(-backfillWindow)
+        parts += ["is:pr", "mentions:\(viewer)", "updated:>=\(since.ISO8601Format())", "sort:updated-desc"]
+        return parts.joined(separator: " ")
+    }
+
     public static func catchUpQuery(repos: [RepoID], viewer: String, since: Date) -> String {
         var parts = repos.map { "repo:\($0.full)" }
         parts += ["is:pr", "is:closed", "mentions:\(viewer)", "updated:>=\(since.ISO8601Format())", "sort:updated-desc"]
