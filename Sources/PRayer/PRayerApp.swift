@@ -121,8 +121,8 @@ struct PRayerApp: App {
                     .keyboardShortcut("2", modifiers: .command)
                 Button(PRListScopeKind.recentAll.shortLabel) { show(.recentAll) }
                     .keyboardShortcut("3", modifiers: .command)
-                // 탭 줄 맨 뒤의 "@ Mentions"(나를 부른 글의 기록) — 화면 순서대로 4.
-                Button("Mentions") {
+                // 탭 줄 맨 뒤의 "@me"(나를 부른 글의 기록) — 화면 순서대로 4.
+                Button(MentionStyle.label) {
                     UserDefaults.standard.set(true, forKey: "showPRList")
                     model.showingMentions = true
                 }

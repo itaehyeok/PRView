@@ -1,12 +1,12 @@
 import SwiftUI
 import PRayerCore
 
-/// 목록 탭 줄의 "@ Mentions" — 나를 부른 글의 기록(MentionLog)을 목록 칸에 연다(2026-12-01 사용자 결정, 시안 B).
+/// 목록 탭 줄의 "@me" — 나를 부른 글의 기록(MentionLog)을 목록 칸에 연다(2026-12-01 사용자 결정, 시안 B).
 ///
 /// 11-23 에는 툴바 단추 → 팝오버(시안 A)로 만들었다. 팝오버는 좁고, 줄을 누르면 닫혀서 멘션을 차례로 훑기 불편했다.
 /// 목록 칸에 열면 줄을 누를 때 오른쪽 상세가 그 PR 의 그 글로 가고, 목록은 그대로 남아 다음 줄을 이어 누를 수 있다.
 ///
-/// 확인 안 한 수는 탭에 숫자로 단다 — 툴바 배지가 하던 일이다. 탭 줄이 아주 좁을 때만 "Mentions" 글자를 빼고 @ 와 숫자만
+/// 확인 안 한 수는 탭에 숫자로 단다 — 툴바 배지가 하던 일이다. 탭 줄이 아주 좁을 때만 "me" 를 빼고 @ 와 숫자만
 /// 둔다(`compact`, PRListView.scopeTabs 가 폭을 보고 정한다).
 struct MentionsTab: View {
     @Environment(AppModel.self) private var model
@@ -21,10 +21,14 @@ struct MentionsTab: View {
             model.showingMentions = true
         } label: {
             HStack(spacing: compact ? 3 : 4) {
-                Image(systemName: "at")
-                    .font(.system(size: labelSize - 1, weight: isSelected ? .semibold : .regular))
-                if !compact {
-                    Text(verbatim: "Mentions")
+                // 이름은 "@me" — 목록 행의 @me 칩·필터의 @me·개요의 "@me N ↓" 와 같은 말이다(2026-12-01 사용자 결정, 시안 C).
+                // 처음엔 "@ Mentions" 였는데 길어서 기본 목록 폭에서 탭 글자를 다 줄여야 했다. 내 아이디(@sam-lee 같은)는
+                // "그 사람의 PR" 로 읽히고 길이가 사람마다 달라 뺐다.
+                if compact {
+                    Image(systemName: "at")
+                        .font(.system(size: labelSize - 1, weight: isSelected ? .semibold : .regular))
+                } else {
+                    Text(verbatim: MentionStyle.label)
                         .font(.system(size: labelSize, weight: isSelected ? .semibold : .regular))
                         .lineLimit(1)
                 }
@@ -52,7 +56,7 @@ struct MentionsTab: View {
     }
 }
 
-/// Mentions 탭의 목록 칸. 머리 줄(확인 안 함 · 모두 확인) 아래에 새것부터 한 줄씩.
+/// @me 탭의 목록 칸. 머리 줄(확인 안 함 · 모두 확인) 아래에 새것부터 한 줄씩.
 struct MentionListPane: View {
     @Environment(AppModel.self) private var model
     /// 마지막으로 누른 줄. 오른쪽 상세가 보여 주는 글이라 PR 목록의 고른 행처럼 테두리를 두른다.

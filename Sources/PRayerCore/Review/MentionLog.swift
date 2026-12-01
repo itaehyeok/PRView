@@ -1,6 +1,6 @@
 import Foundation
 
-/// 나를 부른 글 하나 — 목록 탭 "@ Mentions" 의 한 줄.
+/// 나를 부른 글 하나 — 목록 탭 "@me" 의 한 줄.
 public struct MentionRecord: Codable, Sendable, Hashable, Identifiable {
     /// 어디서 불렀나. 줄에 "코멘트"·"코드 코멘트 · 파일:줄" 처럼 적는다.
     public enum Place: String, Codable, Sendable {
@@ -51,7 +51,7 @@ public struct MentionRecord: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// 나를 부른 글의 기록 — 목록 탭 "@ Mentions" 가 보인다(2026-12-01 사용자 결정, 시안 B — 11-23 에는 툴바 팝오버였다).
+/// 나를 부른 글의 기록 — 목록 탭 "@me" 가 보인다(2026-12-01 사용자 결정, 시안 B — 11-23 에는 툴바 팝오버였다).
 ///
 /// 목록 활동 줄의 @me·필터의 @me 보기(MyMentions)는 지금 받아 둔 PR 만 본다. PR 이 닫혀 목록에서 빠지거나 코멘트가 받는
 /// 개수 밖으로 밀리면 사라진다. 여기는 한 번 찾은 멘션을 남겨 둔다 — 알림을 꺼 둬도 쌓이고, 확인했는지도 기억한다.

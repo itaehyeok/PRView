@@ -375,7 +375,7 @@ final class AppModel {
     }
     /// 상세 칸에 팀 통계를 보이는가(툴바 "통계").
     var showingTeamStats = false
-    /// 목록 칸에 PR 대신 나를 부른 글의 기록을 보이는가(탭 줄의 "@ Mentions", MentionListPane). 다른 탭을 누르면 꺼진다.
+    /// 목록 칸에 PR 대신 나를 부른 글의 기록을 보이는가(탭 줄의 "@me", MentionListPane). 다른 탭을 누르면 꺼진다.
     var showingMentions = false {
         didSet {
             if showingMentions, !oldValue { recordUsage(.mentionsOpen) }
@@ -471,7 +471,7 @@ final class AppModel {
     var hasSnapshotBaseline = false
     /// 내 코멘트 답글을 어디까지 봤나(AppModel+Replies). 디스크에서 읽기 전에는 nil — 그동안은 칩을 그리지 않는다.
     var myReplyRead: MyReplyReadState?
-    /// 나를 부른 글의 기록(AppModel+MentionLog) — 목록 탭 "@ Mentions". 디스크에서 읽기 전에는 nil — 그동안은 찾지도 쌓지도 않는다.
+    /// 나를 부른 글의 기록(AppModel+MentionLog) — 목록 탭 "@me". 디스크에서 읽기 전에는 nil — 그동안은 찾지도 쌓지도 않는다.
     var mentionLog: MentionLog?
     /// 기능별 하루 사용 횟수와 보내기 켬·끔(AppModel+Usage).
     var usageStats = UsageStats()

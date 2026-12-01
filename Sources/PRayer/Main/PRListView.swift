@@ -8,7 +8,7 @@ struct PRListView: View {
     @FocusState private var listFocused: Bool
     @FocusState private var searchFocused: Bool
     @AppStorage(MyPRSection.collapsedKey) private var myPRCollapsed = false
-    /// 탭 줄의 폭. 폭에 따라 "@ Mentions" 를 접을지와 탭 글자 크기를 정한다(`tabRowStyle`).
+    /// 탭 줄의 폭. 폭에 따라 "@me" 를 접을지와 탭 글자 크기를 정한다(`tabRowStyle`).
     @State private var tabRowWidth: CGFloat = .infinity
 
     var body: some View {
@@ -17,7 +17,7 @@ struct PRListView: View {
             // 레포 탭은 툴바 아래 창 너비 줄로 옮겼다(RepoStrip) — 목록 폭 안에서는 레포 둘만 있어도 넘쳤다.
             scopeTabs
             Divider()
-            // "@ Mentions" 탭이면 목록 칸에 PR 대신 나를 부른 글의 기록을 연다(MentionListPane, 시안 B). 검색·필터는 PR 목록 몫이라
+            // "@me" 탭이면 목록 칸에 PR 대신 나를 부른 글의 기록을 연다(MentionListPane, 시안 B). 검색·필터는 PR 목록 몫이라
             // 그동안 내린다.
             if model.showingMentions {
                 MentionListPane()
@@ -469,9 +469,8 @@ struct PRListView: View {
             ForEach(PRListScopeKind.allCases) { kind in
                 ScopeTab(kind: kind, labelSize: style.labelSize)
             }
-            // 나를 부른 글의 기록(시안 B). PR 을 받는 탭이 아니라 맨 뒤에 둔다. "Mentions" 글자는 될 수 있으면 지킨다
-            // (2026-12-01 사용자 요청 — 처음엔 PR 탭이 먼저 자리를 잡아 기본 목록 폭 420 에서 늘 "@ 3" 으로 줄어 있었다).
-            // 접은 뒤에는 PR 탭이 먼저 자리를 잡는다 — 더 좁으면 PR 탭 글자가 예전처럼 줄어든다(minimumScaleFactor).
+            // 나를 부른 글의 기록(시안 B). PR 을 받는 탭이 아니라 맨 뒤에 둔다. 이름 "@me" 는 짧아서 기본 목록 폭에서도
+            // 12pt 그대로 들어간다. 접은 뒤에는 PR 탭이 먼저 자리를 잡는다 — 더 좁으면 PR 탭 글자가 예전처럼 줄어든다.
             MentionsTab(compact: style.compactMentions, labelSize: style.labelSize)
                 .layoutPriority(style.compactMentions ? -1 : 1)
         }
@@ -482,16 +481,15 @@ struct PRListView: View {
         .padding(.bottom, 6)
     }
 
-    /// 탭 줄 폭에 따라 "@ Mentions" 를 접을지와 탭 글자 크기를 정한다 — 그 모양이 들어가는 가장 큰 글자를 고른다.
+    /// 탭 줄 폭에 따라 "@me" 를 접을지와 탭 글자 크기를 정한다 — 그 모양이 들어가는 가장 큰 글자를 고른다.
     /// 넷이 모두 줄 때는 같이 줄인다. 한 탭에만 맡기면(minimumScaleFactor) "Approved 24h" 하나만 작아져 들쭉날쭉했다.
-    /// 경계는 데모 사본 실측: 12pt 에서 넷이 413pt, 11pt 면 약 22pt 줄고, "@ N" 으로 접으면 약 57pt 준다. 가장 좁은 목록
-    /// (320pt)은 10pt 까지 내린다 — 11pt 로는 PR 탭이 "Approved…" 처럼 잘렸다.
+    /// 경계는 데모 사본 실측(탭 이름 "@me"): 12pt 에서 넷이 371pt(고른 탭이 굵으면 +2), 11pt 면 355pt, "@ N" 11pt 면 339pt.
+    /// 가장 좁은 목록(320pt)은 10pt 까지 내린다 — 11pt 로는 PR 탭이 "Approved…" 처럼 잘렸다.
     static func tabRowStyle(width: CGFloat) -> (compactMentions: Bool, labelSize: CGFloat) {
         switch width {
-        case 416...: return (false, 12)
-        case 394..<416: return (false, 11)
-        case 357..<394: return (true, 12)
-        case 330..<357: return (true, 11)
+        case 374...: return (false, 12)
+        case 357..<374: return (false, 11)
+        case 341..<357: return (true, 11)
         default: return (true, 10)
         }
     }

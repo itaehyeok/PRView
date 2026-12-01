@@ -99,9 +99,9 @@ enum DebugLaunch {
     }
     /// 고른 PR(PRAYER_DEBUG_SELECT_PR)을 연 뒤 이만큼(초) 있다가 첫 @me 활동을 누른 것처럼 그 글로 간다(AppModel.openMention).
     static var mentionJumpDelay: Double? { value("PRAYER_DEBUG_MENTION_JUMP").flatMap(Double.init) }
-    /// `PRAYER_DEBUG_INBOX_OPEN=줄:초` — 켠 뒤 그만큼(초) 있다가 "@ Mentions" 기록의 그 줄(0부터)을 누른 것처럼 그 글로 간다
+    /// `PRAYER_DEBUG_INBOX_OPEN=줄:초` — 켠 뒤 그만큼(초) 있다가 "@me" 기록의 그 줄(0부터)을 누른 것처럼 그 글로 간다
     /// (`AppModel.openMention(prKey:entryID:)`). 뒤에 띄운 사본은 줄을 누를 수 없어서, 찾아가기와 확인 표시를 이걸로 본다.
-    /// `PRAYER_DEBUG_MENTIONS=1` — 목록 칸을 "@ Mentions" 탭(나를 부른 글의 기록)으로 열어 둔다(⌘4 와 같다).
+    /// `PRAYER_DEBUG_MENTIONS=1` — 목록 칸을 "@me" 탭(나를 부른 글의 기록)으로 열어 둔다(⌘4 와 같다).
     static var showsMentions: Bool { value("PRAYER_DEBUG_MENTIONS") == "1" }
     static var mentionInboxOpen: (index: Int, delay: Double)? {
         guard let parts = value("PRAYER_DEBUG_INBOX_OPEN")?.split(separator: ":"), parts.count == 2,

@@ -1,15 +1,15 @@
 import Foundation
 import PRayerCore
 
-/// 나를 부른 글의 기록(MentionLog) — 목록 탭 "@ Mentions"(MentionListPane)와 멘션 알림.
+/// 나를 부른 글의 기록(MentionLog) — 목록 탭 "@me"(MentionListPane)와 멘션 알림.
 ///
 /// 받을 때마다(`detectChangesAndNotify`) 그 목록의 PR 에서 찾아 쌓는다. 앱을 켤 때·잠에서 깰 때는 그동안 닫히거나 머지된
 /// PR 에서도 찾는다(`catchUpMentions`) — 늘 받는 리뷰 대기 목록은 열린 PR 만 받아서, 그사이 닫힌 PR 의 멘션은 안 보인다.
 ///
-/// 확인은 사람이 그 글로 찾아갔을 때만 적는다: Mentions 탭의 줄·목록 활동 줄의 @me·멘션 알림을 누르거나 "모두 확인". PR 을 열기만
+/// 확인은 사람이 그 글로 찾아갔을 때만 적는다: @me 탭의 줄·목록 활동 줄의 @me·멘션 알림을 누르거나 "모두 확인". PR 을 열기만
 /// 해서는 적지 않는다 — AI 리뷰 탭을 보고 있었다면 그 글을 본 것이 아니다.
 extension AppModel {
-    /// "@ Mentions" 탭의 숫자.
+    /// "@me" 탭의 숫자.
     var unreadMentionCount: Int { mentionLog?.unreadCount ?? 0 }
 
     func loadMentionLog() async {
@@ -105,7 +105,7 @@ extension AppModel {
 
     // MARK: - 찾아가기·확인
 
-    /// Mentions 탭의 줄·멘션 알림 — 그 PR 을 고르고 개요 탭의 그 글로 간다. 지금 탭 목록에 없는 PR(닫힘·다른 탭)이면 받아 온다.
+    /// @me 탭의 줄·멘션 알림 — 그 PR 을 고르고 개요 탭의 그 글로 간다. 지금 탭 목록에 없는 PR(닫힘·다른 탭)이면 받아 온다.
     func openMention(prKey: String, entryID: String) {
         markMentionsRead(prKey: prKey, entryID: entryID)
         select(prKey: prKey) { [weak self] in

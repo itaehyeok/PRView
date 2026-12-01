@@ -1,7 +1,7 @@
 import XCTest
 @testable import PRayerCore
 
-/// 나를 부른 글의 기록(MentionLog) — 목록 탭 "@ Mentions" 와 멘션 알림이 본다.
+/// 나를 부른 글의 기록(MentionLog) — 목록 탭 "@me" 와 멘션 알림이 본다.
 final class MentionLogTests: XCTestCase {
     private let me = "sam-lee"
     /// PR 작성자(Fixtures 기본값).

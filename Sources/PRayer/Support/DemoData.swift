@@ -131,7 +131,7 @@ enum DemoData {
 
     // MARK: - PR
 
-    /// "@ Mentions" 탭의 기록(MentionLog) — 데모 목록의 멘션 셋에, 머지된 PR·닫힌 PR 에서 불린 것 하나씩을 더한다. 하루 넘은 것은
+    /// "@me" 탭의 기록(MentionLog) — 데모 목록의 멘션 셋에, 머지된 PR·닫힌 PR 에서 불린 것 하나씩을 더한다. 하루 넘은 것은
     /// 확인한 것으로 둬서 확인 안 함(파란 점)·확인함 두 모양이 같이 보이게 한다. 디스크의 기록은 읽지도 쓰지도 않는다.
     @MainActor
     static func seedMentions(into model: AppModel) {
