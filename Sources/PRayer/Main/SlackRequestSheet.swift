@@ -1,7 +1,7 @@
 import SwiftUI
 import PRayerCore
 
-/// 내 PR 우클릭 → "슬랙 리뷰 요청 글 만들기". 고른 PR(여러 개도)로 글을 만들어 보여 주고, "보내기" 를 누른 그 글만 보낸다.
+/// 내 PR 우클릭 → "Slack 리뷰 요청 메시지 만들기". 고른 PR(여러 개도)로 글을 만들어 보여 주고, "보내기" 를 누른 그 글만 보낸다.
 ///
 /// 한 화면이다(2026-10-20 사용자가 시안 B 를 골랐다 — 단계형은 처음 쓸 때 세 번을 넘겨야 보낼 글이 보였다).
 /// 창이 뜨면 저절로 연동부터 확인하고(전에 연결된 적이 있으면 묻지 않고 바로), 연결되면 받는 곳 · 미리보기 · 보내기가
@@ -122,11 +122,11 @@ struct SlackRequestSheet: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "paperplane")
+            Image(systemName: "square.and.pencil")
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
-                // 메뉴 이름과 같게 — 이 창은 글을 만들고, 보내기는 아래 단추가 한다.
-                Text("슬랙 리뷰 요청 글 만들기")
+                // 메뉴·단추 이름과 같게 — 이 창은 메시지를 만들고, 보내기는 아래 단추가 한다.
+                Text("Slack 리뷰 요청 메시지 만들기")
                     .font(.headline)
                 Text(subtitle)
                     .font(.caption)

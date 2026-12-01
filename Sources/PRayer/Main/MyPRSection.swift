@@ -84,7 +84,7 @@ struct MyPRSection: View {
         let targets = model.slackTargets(for: pr)
         // "슬랙에 리뷰 요청" 은 누르면 바로 보내지는 것처럼 읽혔다(사용자 피드백). 누르면 글을 만들어 보여 줄 뿐이고
         // 보내기는 그 창에서 따로 누른다 — 이름이 그 순서를 말하게 한다.
-        Button(targets.count > 1 ? "슬랙 리뷰 요청 글 만들기 (\(targets.count)건)…" : "슬랙 리뷰 요청 글 만들기…") {
+        Button(targets.count > 1 ? "Slack 리뷰 요청 메시지 만들기 (\(targets.count)건)…" : "Slack 리뷰 요청 메시지 만들기…") {
             model.requestSlackReview(for: pr)
         }
         // 전에 보낸 적이 있으면 메뉴에서 바로 보인다 — 또 보낼지 여기서 판단한다.
@@ -111,7 +111,7 @@ struct MyPRSection: View {
             }
     }
 
-    /// 머리글 — 접기 · 건수 · 안내, 오른쪽 끝에 캡슐 단추 "Slack으로 리뷰 요청하기 (N)".
+    /// 머리글 — 접기 · 건수 · 안내, 오른쪽 끝에 캡슐 단추 "Slack 리뷰 요청 메시지 만들기 (N)".
     /// 목록 폭(최소 320pt)이 좁으면 안내 → 단추 글 순으로 줄인다. 안내를 잘린 채로 두면 아무것도 말하지 못한다.
     private func header(count: Int) -> some View {
         let needing = model.myPRsNeedingApproval
@@ -158,7 +158,7 @@ struct MyPRSection: View {
     @ViewBuilder
     private var hint: some View {
         if model.myPRSelection.isMultiple {
-            Text("\(model.myPRSelection.ids.count)건 고름 · 우클릭 → 슬랙 리뷰 요청 글 만들기")
+            Text("\(model.myPRSelection.ids.count)건 고름 · 우클릭 → Slack 리뷰 요청 메시지 만들기")
                 .font(.caption2)
                 .foregroundStyle(Color.accentColor)
         } else {
@@ -173,15 +173,18 @@ struct MyPRSection: View {
     /// 모양은 캡슐 단추 + 건수 배지(2026-10-20 사용자가 시안 A-2 를 골랐다). 예전 "Approve 모자란 N건 요청 글 만들기…"
     /// 링크 글자는 길고 단추로 안 보였다(사용자: "모양도 이름도 별로"). 무엇을 담는지(Approve 모자란 것만, Draft 빼고)는
     /// 마우스를 올리면 말한다.
+    ///
+    /// 이름은 "Slack 리뷰 요청 메시지 만들기", 아이콘은 연필(2026-12-01 사용자 결정). 예전 "Slack으로 리뷰 요청하기" 와
+    /// 종이비행기는 둘 다 "누르면 바로 보낸다" 로 읽혀서, 누르기 전에 머뭇거리게 했다 — 실제로는 창이 열리고 거기서 보낸다.
     private func requestButton(_ prs: [PullRequestInfo], style: RequestButtonStyle) -> some View {
         Button {
             model.requestSlackReviewForUnderApproved()
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: "paperplane")
+                Image(systemName: "square.and.pencil")
                 switch style {
-                case .full: Text("Slack으로 리뷰 요청하기")
-                case .short: Text("리뷰 요청")
+                case .full: Text("Slack 리뷰 요청 메시지 만들기")
+                case .short: Text("메시지 만들기")
                 case .icon: EmptyView()
                 }
                 Text(verbatim: "\(prs.count)")
@@ -202,7 +205,7 @@ struct MyPRSection: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .help("Approve 가 모자란 내 PR \(prs.count)건(Draft 빼고)으로 슬랙 리뷰 요청 글을 만듭니다 — 미리보기를 보고 보냅니다.\n"
+        .help("Approve 가 모자란 내 PR \(prs.count)건(Draft 빼고)으로 Slack 리뷰 요청 메시지를 만듭니다 — 바로 보내지 않고, 창에서 보고 고친 뒤 보냅니다.\n"
               + prs.map { "#\($0.number) \($0.approvalCount)/\(model.settings.approvalThreshold(for: $0))" }.joined(separator: " · "))
     }
 }

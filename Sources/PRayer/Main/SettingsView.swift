@@ -40,7 +40,7 @@ struct SettingsView: View {
             ReposSettings().tabItem { Label("레포·팀원", systemImage: "shippingbox") }.tag("레포")
             ReviewSettings().tabItem { Label("리뷰", systemImage: "sparkles") }.tag("리뷰")
             ExclusionSettings().tabItem { Label("리뷰 대상", systemImage: "line.3.horizontal.decrease.circle") }.tag("제외")
-            // 내 PR 우클릭 "슬랙 리뷰 요청 글 만들기" 의 연동·보낼 곳(글 형식은 고정이라 칸이 없다).
+            // 내 PR 우클릭 "Slack 리뷰 요청 메시지 만들기" 의 연동·보낼 곳(글 형식은 고정이라 칸이 없다).
             SlackSettingsTab().tabItem { Label("슬랙", systemImage: "paperplane") }.tag("슬랙")
             NotificationSettings().tabItem { Label("알림·기타", systemImage: "bell") }.tag("알림")
             FontSettings().tabItem { Label("글꼴", systemImage: "textformat") }.tag("글꼴")

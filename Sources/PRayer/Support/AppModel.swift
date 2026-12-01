@@ -385,7 +385,7 @@ final class AppModel {
     @ObservationIgnored var prBeforeTeamStats: String?
     /// 통계 화면의 기간·받은 재료. 화면이 아니라 여기 둔다 — PR 을 보다 돌아올 때마다 다시 받지 않게.
     @ObservationIgnored lazy var teamStats = TeamStatsStore()
-    /// "내가 올린 PR" 에서 ⌘·⇧ 클릭으로 같이 고른 PR. 우클릭 "슬랙 리뷰 요청 글 만들기" 가 한 글에 묶는다(AppModel+Slack).
+    /// "내가 올린 PR" 에서 ⌘·⇧ 클릭으로 같이 고른 PR. 우클릭 "Slack 리뷰 요청 메시지 만들기" 가 한 글에 묶는다(AppModel+Slack).
     var myPRSelection = RowSelection()
     /// "내가 올린 PR" 을 "더 보기" 로 다 펼쳤는가. 목록의 방향키 이동도 보이는 행만 따라야 해서 뷰가 아니라 여기 둔다.
     var myPRShowsAll = false

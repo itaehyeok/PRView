@@ -47,7 +47,7 @@ struct MainWindow: View {
                              set: { if $0 == nil { model.cancelPendingBatchReview() } })) { request in
             BatchReviewSheet(request: request)
         }
-        // 내 PR 우클릭 → 슬랙 리뷰 요청 글 만들기(보내기는 그 창에서).
+        // 내 PR 우클릭 → Slack 리뷰 요청 메시지 만들기(보내기는 그 창에서).
         .sheet(item: Binding(get: { model.slackRequest }, set: { model.slackRequest = $0 })) { draft in
             SlackRequestSheet(draft: draft)
         }

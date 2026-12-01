@@ -38,7 +38,7 @@ import PRayerCore
 /// - `PRAYER_DEBUG_ABOUT=1` — 정보 창(About)을 띄운다.
 /// - `PRAYER_DEBUG_ONBOARDING_STEP=engine` — 온보딩을 그 단계(`OnboardingStep` 이름)에서 연다. 새 데이터 폴더로 띄우면 온보딩이 뜬다.
 /// - `PRAYER_DEBUG_REVIEW_CHOICES=1` — AI 리뷰 탭 "다시 리뷰" 의 `▾` 목록(전체·diff 설명)을 펼쳐 둔다(켜고 3초 뒤).
-/// - `PRAYER_DEBUG_SLACK_REQUEST=개수` — 내가 올린 PR 앞에서 그 개수만큼 골라 "슬랙 리뷰 요청 글 만들기" 창을 띄운다(보내지 않는다).
+/// - `PRAYER_DEBUG_SLACK_REQUEST=개수` — 내가 올린 PR 앞에서 그 개수만큼 골라 "Slack 리뷰 요청 메시지 만들기" 창을 띄운다(보내지 않는다).
 ///   `PRAYER_DEBUG_SLACK_STAGE=connect|destination|compose|edit|sent` — connect 는 저장된 연결이 있어도 다시 확인하는 모양,
 ///   destination 은 받는 곳 드롭다운을 펼친 모양, edit 은 미리보기를 눌러 고치는 모양, sent 는 보내지 않고 보낸 뒤 모양. `PRAYER_DEBUG_SLACK_FAIL=missing|expired|login|timeout`
 ///   — 그 실패 화면으로 연다(설정에 있던 "연동 실패 화면 시험" 메뉴는 2026-10-23 뺐다).
