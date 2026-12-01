@@ -6,30 +6,26 @@ import PRayerCore
 /// 11-23 에는 툴바 단추 → 팝오버(시안 A)로 만들었다. 팝오버는 좁고, 줄을 누르면 닫혀서 멘션을 차례로 훑기 불편했다.
 /// 목록 칸에 열면 줄을 누를 때 오른쪽 상세가 그 PR 의 그 글로 가고, 목록은 그대로 남아 다음 줄을 이어 누를 수 있다.
 ///
-/// 확인 안 한 수는 탭에 숫자로 단다 — 툴바 배지가 하던 일이다. 자리가 모자라면 "Mentions" 글자를 빼고 @ 와 숫자만 둔다.
+/// 확인 안 한 수는 탭에 숫자로 단다 — 툴바 배지가 하던 일이다. 탭 줄이 아주 좁을 때만 "Mentions" 글자를 빼고 @ 와 숫자만
+/// 둔다(`compact`, PRListView.scopeTabs 가 폭을 보고 정한다).
 struct MentionsTab: View {
     @Environment(AppModel.self) private var model
+    var compact = false
+    /// 탭 글자 크기 — 다른 탭과 같이 줄어든다(PRListView.tabRowStyle).
+    var labelSize: CGFloat = 12
 
     var body: some View {
-        // 남은 자리에 맞춰 고른다 — 탭 줄이 이 탭을 낮은 우선순위로 두어 다른 탭이 먼저 자리를 잡는다(PRListView.scopeTabs).
-        ViewThatFits(in: .horizontal) {
-            label(compact: false)
-            label(compact: true)
-        }
-    }
-
-    private func label(compact: Bool) -> some View {
         let isSelected = model.showingMentions
         let unread = model.unreadMentionCount
         return Button {
             model.showingMentions = true
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: compact ? 3 : 4) {
                 Image(systemName: "at")
-                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: labelSize - 1, weight: isSelected ? .semibold : .regular))
                 if !compact {
                     Text(verbatim: "Mentions")
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .font(.system(size: labelSize, weight: isSelected ? .semibold : .regular))
                         .lineLimit(1)
                 }
                 if unread > 0 {
@@ -41,7 +37,7 @@ struct MentionsTab: View {
                         .background(Capsule().fill(isSelected ? Color.white.opacity(0.28) : MentionStyle.badge))
                 }
             }
-            .padding(.horizontal, compact ? 7 : 10)
+            .padding(.horizontal, compact ? (labelSize <= 10 ? 5 : 6) : 8)
             .padding(.vertical, 4)
             .foregroundStyle(isSelected ? Color.white : Color.primary)
             .background {

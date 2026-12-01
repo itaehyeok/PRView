@@ -8,6 +8,8 @@ struct PRListView: View {
     @FocusState private var listFocused: Bool
     @FocusState private var searchFocused: Bool
     @AppStorage(MyPRSection.collapsedKey) private var myPRCollapsed = false
+    /// 탭 줄의 폭. 폭에 따라 "@ Mentions" 를 접을지와 탭 글자 크기를 정한다(`tabRowStyle`).
+    @State private var tabRowWidth: CGFloat = .infinity
 
     var body: some View {
         @Bindable var model = model
@@ -461,20 +463,37 @@ struct PRListView: View {
     /// 그 탭이 기억하던 값), 화살표를 눌러야 기간 목록이 열린다. 탭을 옮기려다 기간 메뉴가
     /// 열리는 일이 없게 하려고 이렇게 나눴다.
     private var scopeTabs: some View {
-        HStack(spacing: 4) {
+        let style = Self.tabRowStyle(width: tabRowWidth)
+        // 가장 좁은 단계(10pt)에서는 탭 사이도 좁힌다 — 그래야 320pt 목록에 넷이 잘리지 않고 들어간다.
+        return HStack(spacing: style.labelSize <= 10 ? 2 : 4) {
             ForEach(PRListScopeKind.allCases) { kind in
-                ScopeTab(kind: kind)
+                ScopeTab(kind: kind, labelSize: style.labelSize)
             }
-            // 나를 부른 글의 기록(시안 B). PR 을 받는 탭이 아니라 맨 뒤에 둔다. 우선순위를 낮춰 PR 탭이 먼저 자리를 잡고,
-            // 남은 폭이 모자라면 "Mentions" 글자를 빼고 @ 와 숫자만 둔다(MentionsTab). 빈 자리(Spacer)를 두면 그쪽이 남은
-            // 폭을 먼저 가져가 늘 줄어든 모양이 되므로, 왼쪽 정렬은 틀(frame)로 한다.
-            MentionsTab()
-                .layoutPriority(-1)
+            // 나를 부른 글의 기록(시안 B). PR 을 받는 탭이 아니라 맨 뒤에 둔다. "Mentions" 글자는 될 수 있으면 지킨다
+            // (2026-12-01 사용자 요청 — 처음엔 PR 탭이 먼저 자리를 잡아 기본 목록 폭 420 에서 늘 "@ 3" 으로 줄어 있었다).
+            // 접은 뒤에는 PR 탭이 먼저 자리를 잡는다 — 더 좁으면 PR 탭 글자가 예전처럼 줄어든다(minimumScaleFactor).
+            MentionsTab(compact: style.compactMentions, labelSize: style.labelSize)
+                .layoutPriority(style.compactMentions ? -1 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabRowWidth = $0 }
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 6)
+    }
+
+    /// 탭 줄 폭에 따라 "@ Mentions" 를 접을지와 탭 글자 크기를 정한다 — 그 모양이 들어가는 가장 큰 글자를 고른다.
+    /// 넷이 모두 줄 때는 같이 줄인다. 한 탭에만 맡기면(minimumScaleFactor) "Approved 24h" 하나만 작아져 들쭉날쭉했다.
+    /// 경계는 데모 사본 실측: 12pt 에서 넷이 413pt, 11pt 면 약 22pt 줄고, "@ N" 으로 접으면 약 57pt 준다. 가장 좁은 목록
+    /// (320pt)은 10pt 까지 내린다 — 11pt 로는 PR 탭이 "Approved…" 처럼 잘렸다.
+    static func tabRowStyle(width: CGFloat) -> (compactMentions: Bool, labelSize: CGFloat) {
+        switch width {
+        case 416...: return (false, 12)
+        case 394..<416: return (false, 11)
+        case 357..<394: return (true, 12)
+        case 330..<357: return (true, 11)
+        default: return (true, 10)
+        }
     }
 
     private var searchField: some View {
@@ -1943,6 +1962,8 @@ private struct ActiveFilterChip: View {
 private struct ScopeTab: View {
     @Environment(AppModel.self) private var model
     let kind: PRListScopeKind
+    /// 탭 글자 크기 — 탭 줄이 좁으면 넷이 같이 11 로 줄어든다(PRListView.tabRowStyle).
+    var labelSize: CGFloat = 12
     @State private var showPeriods = false
     /// 칩이 닿은 순간(ApprovalFlight) — 잠깐 탭 색으로 커졌다 돌아온다. Approved 는 초록, All PRs 는 파랑.
     @State private var landingHit = false
@@ -1968,7 +1989,7 @@ private struct ScopeTab: View {
             } label: {
                 // 승인 뒤 안 본 소식 수는 달지 않는다 — Approved 목록의 행 앞 점만 둔다(2026-11-03 사용자 결정).
                 Text(target.label)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: labelSize, weight: isSelected ? .semibold : .regular))
                     // 목록이 좁으면(320pt) "최근 Approve 24h" 가 두 줄로 접혔다('승인' 을 'Approve' 로 바꾼 뒤 길어져서).
                     // 이름은 그대로 두고, 자리가 모자랄 때만 글자를 조금 줄여 한 줄을 지킨다(사용자 선택).
                     .lineLimit(1)
