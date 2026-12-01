@@ -109,7 +109,8 @@ enum RowQueueStatus: Equatable {
 ///
 /// 예전에는 왼쪽 상태 칩이 Reviewing 으로 바뀌었고 몇 번째로 기다리는지는 어디에도 없었다. 리뷰를 건 자리(전체 리뷰·diff
 /// 버튼)에서 바로 보이게 옮기고, 앞 리뷰가 끝날 때마다 순번이 하나씩 줄어드는 것이 보이게 했다.
-/// - 도는 중과 기다리는 중은 같은 틀(아이콘 · 글자 · 값)에 색만 다르다 — 차례가 오면 회색 알약이 그 자리에서 파랗게 바뀐다.
+/// - 도는 중과 기다리는 중은 같은 틀(아이콘 · 글자 · 값)에 같은 파랑, 진하기와 테두리만 다르다 — 차례가 오면 옅은 알약이
+///   그 자리에서 진해지며 테두리를 두른다.
 /// - 전체 리뷰·diff 는 가르지 않는다(사용자 결정). 무엇을 걸었는지는 취소 버튼 툴팁에 있다.
 /// - 순번에 "#" 를 쓰지 않는다 — 바로 옆 PR 번호(#128)로 읽힌다.
 /// - PR 스냅샷을 처음 받는 동안은 "Cloning · 45%" 로 시작해 "Reviewing · 0:42" 로 이어진다. 예전에는 왼쪽 칩이 "Cloning 45%"
@@ -138,10 +139,12 @@ struct RowQueuePill: View {
         // 여백·높이는 행 버튼(RowReviewButtonStyle)과 같다 — 마우스를 올려 취소 버튼으로 바뀌어도 자리가 흔들리지 않는다.
         .padding(.horizontal, 6)
         .padding(.vertical, 1)
-        .foregroundStyle(isRunning ? Color.blue : Color.secondary)
-        // 도는 중은 예전 Reviewing 칩과 같은 파랑·진하기(BadgeChip 연한 칩), 기다리는 중은 안 누른 행 버튼과 같은 회색 테두리.
-        .background(shape.fill(Color.blue.opacity(isRunning ? 0.14 : 0)))
-        .overlay(shape.strokeBorder(isRunning ? Color.blue.opacity(0.35) : Color.primary.opacity(0.18), lineWidth: 0.5))
+        .foregroundStyle(Color.blue.opacity(isRunning ? 1 : 0.78))
+        // 도는 중은 예전 Reviewing 칩과 같은 파랑·진하기(BadgeChip 연한 칩) + 테두리, 기다리는 중은 같은 파랑을 옅게 깐 바탕만
+        // (시안 1안, 2026-12-01 사용자 결정). 예전 기다리는 중은 바탕 없는 회색 테두리라 흰 칸으로 보였고, 안 누른 행 버튼과도
+        // 모양이 같았다.
+        .background(shape.fill(Color.blue.opacity(isRunning ? 0.14 : 0.06)))
+        .overlay(shape.strokeBorder(Color.blue.opacity(isRunning ? 0.35 : 0), lineWidth: 0.5))
         .fixedSize()
         .animation(.easeOut(duration: 0.35), value: status)
         .accessibilityElement(children: .ignore)
