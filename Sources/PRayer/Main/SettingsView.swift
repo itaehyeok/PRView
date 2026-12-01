@@ -813,6 +813,8 @@ struct NotificationSettings: View {
                 Toggle("리뷰한 PR 새 커밋", isOn: $model.settings.prChangeNotifications.newCommitsOnReviewed)
                 Toggle("내 코멘트 답글", isOn: $model.settings.prChangeNotifications.repliesToMyComments)
                     .help("남의 PR 에 단 내 코드 코멘트에 답글이 달렸을 때. 멘션이 없어도 내가 연 스레드의 답글이나 내 글 바로 다음 글이면 옵니다.")
+                Toggle("나를 멘션", isOn: $model.settings.prChangeNotifications.mentioned)
+                    .help("PR 본문·코멘트·리뷰·코드 코멘트에서 누가 나를 @멘션했을 때. 꺼도 툴바 '멘션' 에는 쌓입니다. 내 코멘트 답글이면서 나를 부른 글은 '내 코멘트 답글' 하나로 옵니다.")
             }
 
             Section("📥 내 PR 알림") {

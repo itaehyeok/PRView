@@ -17,6 +17,8 @@ extension AppModel {
         guard selectedPRID == pr.id else { return }
         detailTab = .overview
         mentionJump = MentionJump(prID: pr.id, entryID: entryID)
+        // 그 글로 찾아갔다 — "@ Mentions" 기록에서도 확인한 것으로 적는다(AppModel+MentionLog).
+        markMentionsRead(prKey: pr.id, entryID: entryID)
         recordUsage(.mentionJump)
     }
 }

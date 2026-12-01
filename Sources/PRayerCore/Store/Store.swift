@@ -232,6 +232,15 @@ public actor Store {
         try? encoder.encode(myReplyRead).write(to: AppPaths.myReplyReadFile, options: .atomic)
     }
 
+    public func loadMentionLog() -> MentionLog? {
+        guard let data = try? Data(contentsOf: AppPaths.mentionLogFile) else { return nil }
+        return try? decoder.decode(MentionLog.self, from: data)
+    }
+
+    public func save(mentionLog: MentionLog) {
+        try? encoder.encode(mentionLog).write(to: AppPaths.mentionLogFile, options: .atomic)
+    }
+
     // MARK: - 사용 통계
 
     public func loadUsageStats() -> UsageStats? {

@@ -375,6 +375,8 @@ final class AppModel {
     }
     /// 상세 칸에 팀 통계를 보이는가(툴바 "통계").
     var showingTeamStats = false
+    /// 목록 칸에 PR 대신 나를 부른 글의 기록을 보이는가(탭 줄의 "@ Mentions", MentionListPane). 다른 탭을 누르면 꺼진다.
+    var showingMentions = false
     /// 통계를 열 때 고르고 있던 PR. 통계 버튼으로 닫으면 이 PR 로 돌아간다.
     @ObservationIgnored var prBeforeTeamStats: String?
     /// 통계 화면의 기간·받은 재료. 화면이 아니라 여기 둔다 — PR 을 보다 돌아올 때마다 다시 받지 않게.
@@ -465,6 +467,8 @@ final class AppModel {
     var hasSnapshotBaseline = false
     /// 내 코멘트 답글을 어디까지 봤나(AppModel+Replies). 디스크에서 읽기 전에는 nil — 그동안은 칩을 그리지 않는다.
     var myReplyRead: MyReplyReadState?
+    /// 나를 부른 글의 기록(AppModel+MentionLog) — 목록 탭 "@ Mentions". 디스크에서 읽기 전에는 nil — 그동안은 찾지도 쌓지도 않는다.
+    var mentionLog: MentionLog?
     /// 기능별 하루 사용 횟수와 보내기 켬·끔(AppModel+Usage).
     var usageStats = UsageStats()
     /// PR 을 열 때 아직 안 본 답글이었던 것(`MyCommentReply.id`). 열어 둔 동안만 개요 탭에 "새 답글" 로 남는다.
@@ -1211,7 +1215,11 @@ final class AppModel {
             prSnapshots = snapshots
             hasSnapshotBaseline = true
         }
+        // 지난번에 마지막으로 목록을 본 시각 — 첫 조회가 기억을 새 시각으로 덮기 전에 잡아 둔다. 그 뒤로 닫힌 PR 의 멘션을
+        // 따라잡는 데 쓴다(catchUpMentions).
+        let lastSeenBeforeLaunch = PRChangeDetector.lastSeen(prSnapshots)
         await loadMyReplyRead()
+        await loadMentionLog()
         await loadUsageStats()
         loadSeenApprovalNews()
         filter = PRFilter.load()
@@ -1259,9 +1267,13 @@ final class AppModel {
         slackRequests = await store.loadSlackRequests()
         ledger = await store.loadLedger()
         showOnboarding = !settings.onboardingCompleted
-        NotificationRouter.shared.onSelect = { [weak self] prKey in
+        NotificationRouter.shared.onSelect = { [weak self] prKey, entryID in
             self?.recordUsage(.notificationOpen)
-            self?.select(prKey: prKey)
+            if let entryID {
+                self?.openMention(prKey: prKey, entryID: entryID)
+            } else {
+                self?.select(prKey: prKey)
+            }
         }
         // 알림 권한은 **사용자가 직접 켤 때만** 요청한다.
         // 앱이 알아서 요청하면 사용자가 대화상자에 답하기 전에 앱이 종료되는 등으로
@@ -1276,6 +1288,7 @@ final class AppModel {
         if settings.onboardingCompleted {
             await refresh(reloadThresholds: true)
             startPolling()
+            await catchUpMentions(since: lastSeenBeforeLaunch)
         }
         await store.pruneDiffCache()
         await checkForUpdateIfDue()
@@ -2366,9 +2379,11 @@ final class AppModel {
     }
 
     /// 알림 클릭 등으로 지정된 PR 을 선택한다. 목록에 없으면 단건 조회해 합친다.
-    func select(prKey: String) {
+    /// - Parameter then: 고른 뒤에 할 일(멘션 글로 옮겨 가기). 목록에 없어 받아 오면 받은 뒤에 부른다. 못 받으면 부르지 않는다.
+    func select(prKey: String, then: (() -> Void)? = nil) {
         if prs.contains(where: { $0.id == prKey }) {
             selectedPRID = prKey
+            then?()
             return
         }
         let parts = prKey.split(separator: "#")
@@ -2382,6 +2397,7 @@ final class AppModel {
                     self.prs.insert(fetched, at: 0)
                 }
                 self.selectedPRID = fetched.id
+                then?()
             } else {
                 self.banner = Banner(kind: .warning,
                                      message: "\(prKey) 를 목록에서 찾지 못했습니다. 필터나 닫힘 상태를 확인하세요.")
@@ -2406,6 +2422,8 @@ final class AppModel {
         prSnapshots = PRChangeDetector.merged(previous: previous, current: current, viewerLogin: githubAccount?.login)
         Task { [prSnapshots, store] in await store.save(snapshots: prSnapshots) }
         absorbRepliesOfSelectedPR()
+        // 멘션 기록은 기준선과 상관없이 쌓는다 — 처음 켰을 때의 것은 MentionLog.since 가 확인한 것으로 넣는다.
+        let newMentions = absorbMentions(from: current)
 
         guard hasSnapshotBaseline else {
             // 기준선을 처음 만드는 중이면 알리지 않는다.
@@ -2413,18 +2431,24 @@ final class AppModel {
             return
         }
 
-        var notifiable: [(PullRequestInfo, PRChange)] = []
+        var notifiable: [(PullRequestInfo, PRChange, String?)] = []
         for set in changeSets {
             for change in set.changes where prefs.allows(change) {
-                notifiable.append((set.pr, change))
+                notifiable.append((set.pr, change, nil))
             }
         }
+        notifiable += mentionNotifications(newMentions, in: current, alongside: changeSets)
+        sendChangeNotifications(notifiable)
+    }
+
+    /// 모은 PR 변화 알림을 보낸다. 한꺼번에 많으면 하나로 묶는다. 세 번째 값은 멘션 알림이 갈 대화 줄.
+    func sendChangeNotifications(_ notifiable: [(PullRequestInfo, PRChange, String?)]) {
         guard !notifiable.isEmpty else { return }
         Log.info("PR 변화 알림 \(notifiable.count)건", "notify")
 
         if notifiable.count <= 3 {
-            for (pr, change) in notifiable {
-                Notifier.prChange(pr: pr, change: change)
+            for (pr, change, entryID) in notifiable {
+                Notifier.prChange(pr: pr, change: change, entryID: entryID)
             }
         } else {
             // 한꺼번에 많이 바뀌면 알림 폭주 대신 요약 1건.
@@ -2520,7 +2544,10 @@ final class AppModel {
                 self.startWorkerIfNeeded()
                 // 자는 동안 무엇이 바뀌었는지 훑기만으로는 다 못 가를 수 있어 깨어나면 전부 받는다.
                 self.lastFullSync.removeAll()
+                // 자는 동안 닫힌 PR 의 멘션을 따라잡을 기준 — 깨어나 받기 전에 잡아 둔다(받으면 새 시각으로 덮인다).
+                let lastSeenBeforeWake = PRChangeDetector.lastSeen(self.prSnapshots)
                 Task {
+                    await self.catchUpMentions(since: lastSeenBeforeWake)
                     await self.refresh()
                     self.startWorkerIfNeeded()
                     await self.refreshInBackground()

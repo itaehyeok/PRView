@@ -51,6 +51,7 @@ public enum NotificationText {
         case .newCommitsOnReviewed: title = "리뷰한 PR 새 커밋"
         case .repliesToMyComments: title = "내 코멘트 답글"
         case .merged: title = "머지 완료"
+        case .mentioned: title = "나를 멘션"
         }
         return titled(.incoming, title)
     }

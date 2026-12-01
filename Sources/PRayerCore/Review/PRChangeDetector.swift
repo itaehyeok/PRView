@@ -51,6 +51,9 @@ public enum PRChange: Sendable, Equatable, Hashable {
     case repliesToMyComments(count: Int)
     /// 내가 만든 PR 이 머지됐다.
     case merged
+    /// 남이 이 PR 의 글에서 나를 @멘션했다(`MentionLog`). 스냅샷 비교(`changes`)가 아니라 멘션 기록에 새로 들어온 것으로
+    /// 안다 — 기록은 알림을 꺼 둬도 쌓여야 해서 따로 둔다.
+    case mentioned(count: Int)
 
     public var title: String {
         switch self {
@@ -64,6 +67,7 @@ public enum PRChange: Sendable, Equatable, Hashable {
         case .newCommitsOnReviewed: return "리뷰한 PR 에 새 커밋"
         case .repliesToMyComments: return "내 코멘트에 답글"
         case .merged: return "내 PR 머지됨"
+        case .mentioned: return "나를 멘션"
         }
     }
 
@@ -79,6 +83,7 @@ public enum PRChange: Sendable, Equatable, Hashable {
         case .newCommitsOnReviewed: return "리뷰한 커밋 이후 새 커밋이 올라왔습니다."
         case .repliesToMyComments(let count): return "내 코멘트에 답글 \(count)건이 달렸습니다."
         case .merged: return "머지 완료."
+        case .mentioned(let count): return "나를 부른 글 \(count)건이 달렸습니다."
         }
     }
 }
@@ -206,6 +211,8 @@ public struct PRChangeNotificationPrefs: Codable, Sendable, Equatable {
     /// 남의 PR 에서 내 코드 코멘트에 답글.
     public var repliesToMyComments: Bool
     public var merged: Bool
+    /// 남이 나를 @멘션했을 때. 꺼도 툴바 "멘션" 기록에는 쌓인다.
+    public var mentioned: Bool
 
     public static let `default` = PRChangeNotificationPrefs(
         newPR: true,
@@ -218,12 +225,13 @@ public struct PRChangeNotificationPrefs: Codable, Sendable, Equatable {
         conflict: true,
         newCommitsOnReviewed: true,
         repliesToMyComments: true,
-        merged: false)
+        merged: false,
+        mentioned: true)
 
     public init(newPR: Bool, newPROnlyWhenReviewRequested: Bool, reviewRequested: Bool,
                 reReviewRequested: Bool, commentsOnMyPR: Bool, approvalsReached: Bool,
                 checksFailed: Bool, conflict: Bool, newCommitsOnReviewed: Bool,
-                repliesToMyComments: Bool, merged: Bool) {
+                repliesToMyComments: Bool, merged: Bool, mentioned: Bool = true) {
         self.newPR = newPR
         self.newPROnlyWhenReviewRequested = newPROnlyWhenReviewRequested
         self.reviewRequested = reviewRequested
@@ -235,6 +243,7 @@ public struct PRChangeNotificationPrefs: Codable, Sendable, Equatable {
         self.newCommitsOnReviewed = newCommitsOnReviewed
         self.repliesToMyComments = repliesToMyComments
         self.merged = merged
+        self.mentioned = mentioned
     }
 
     /// 결측 필드는 기본값으로 채운다(설정 파일 호환).
@@ -255,6 +264,7 @@ public struct PRChangeNotificationPrefs: Codable, Sendable, Equatable {
         newCommitsOnReviewed = v(.newCommitsOnReviewed, d.newCommitsOnReviewed)
         repliesToMyComments = v(.repliesToMyComments, d.repliesToMyComments)
         merged = v(.merged, d.merged)
+        mentioned = v(.mentioned, d.mentioned)
     }
 
     public func allows(_ change: PRChange) -> Bool {
@@ -271,6 +281,7 @@ public struct PRChangeNotificationPrefs: Codable, Sendable, Equatable {
         case .newCommitsOnReviewed: return newCommitsOnReviewed
         case .repliesToMyComments: return repliesToMyComments
         case .merged: return merged
+        case .mentioned: return mentioned
         }
     }
 }

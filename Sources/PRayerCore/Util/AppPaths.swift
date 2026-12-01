@@ -55,6 +55,8 @@ public enum AppPaths {
     public static var snapshotsFile: URL { support.appendingPathComponent("pr-snapshots.json") }
     /// 내 코멘트 답글을 어디까지 봤나(`MyReplyReadState`).
     public static var myReplyReadFile: URL { support.appendingPathComponent("my-comment-replies.json") }
+    /// 나를 부른 글의 기록과 확인 여부(MentionLog).
+    public static var mentionLogFile: URL { support.appendingPathComponent("mentions.json") }
     public static var ledgerFile: URL { support.appendingPathComponent("token-ledger.json") }
     /// 기능별 하루 사용 횟수와 보내기 켬·끔(`UsageStats`). 설정 공유에 담지 않는다 — 맥마다 사람이 정한다.
     public static var usageStatsFile: URL { support.appendingPathComponent("usage-stats.json") }

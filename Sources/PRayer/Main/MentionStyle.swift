@@ -65,6 +65,11 @@ struct MentionLook: Equatable, Sendable {
                      dark: Self.shifted(base, saturation: 0.91, brightness: 1.05).withAlphaComponent(min(1, fillOpacity * 1.65 * 2)))
     }
 
+    /// 목록 탭 "@ Mentions" 의 확인 안 한 수 배지 바탕(MentionsTab). 글자는 흰색이라 다크 모드에서도 짙은 채로 둔다.
+    var badge: Color {
+        Self.dynamic(light: base, dark: Self.shifted(base, saturation: 0.95, brightness: 1.2))
+    }
+
     /// 조절 창의 "값 복사" — 정한 값을 그대로 말로 옮길 수 있게.
     var summary: String {
         let hex = String(format: "#%02X%02X%02X", Int((red * 255).rounded()), Int((green * 255).rounded()), Int((blue * 255).rounded()))
@@ -105,6 +110,8 @@ enum MentionStyle {
     @MainActor static var fill: Color { look.fill }
     /// 찾아온 멘션이 깜빡일 때의 형광펜 바탕.
     @MainActor static var flash: Color { look.flash }
+    /// 목록 탭 "@ Mentions" 의 확인 안 한 수 배지.
+    @MainActor static var badge: Color { look.badge }
     static let label = "@me"
     /// 형광펜 상자의 좌우 여백·위아래 키움(글자 크기 대비). 인라인 코드 상자(0.3)보다 좁다 — 이름 하나에 붙는 표시라서.
     static let horizontalPadding: CGFloat = 0.18

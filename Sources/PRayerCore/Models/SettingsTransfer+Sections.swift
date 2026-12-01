@@ -29,7 +29,7 @@ extension SettingsTransfer {
         static let sizeLimits = "변경 줄 수가 앞의 값을 넘으면 목록에 ‘큼’ 표시를 붙이고, 뒤의 값을 넘으면 리뷰를 돌리기 전에 한 번 더 묻습니다."
         static let fiveHourTokenCap = "최근 5시간 동안 쓴 토큰이 이 값을 넘으면 툴바 상태 메뉴와 여러 PR 리뷰 창에 주황으로 보입니다. 리뷰를 막지는 않습니다. 쓰는 요금제에 따라 맞는 값이 달라 가져올 때 기본으로는 고르지 않습니다."
         static let reviewNotifications = "내가 돌린 AI 리뷰가 끝났을 때, 그리고 실패하거나 사용 한도에 걸렸을 때 알림을 띄울지입니다."
-        static let prChangeNotifications = "새 PR·리뷰어 지정 같은 리뷰할 PR 의 변화와, 내 PR 의 새 코멘트·머지 가능·충돌·CI 실패 같은 변화 중 무엇을 알릴지입니다."
+        static let prChangeNotifications = "새 PR·리뷰어 지정·나를 멘션 같은 리뷰할 PR 의 변화와, 내 PR 의 새 코멘트·머지 가능·충돌·CI 실패 같은 변화 중 무엇을 알릴지입니다."
         static let pollSeconds = "PR 목록을 몇 초마다 다시 받을지입니다."
         static let fonts = "diff 와 코드 블록, 코멘트 본문, 나머지 화면 글자에 쓰는 글꼴과 크기입니다."
     }
@@ -478,6 +478,7 @@ enum Describe {
         if p.reReviewRequested { on.append("재리뷰 요청") }
         if p.newCommitsOnReviewed { on.append("리뷰한 PR 새 커밋") }
         if p.repliesToMyComments { on.append("내 코멘트 답글") }
+        if p.mentioned { on.append("나를 멘션") }
         if p.commentsOnMyPR { on.append("내 PR 새 코멘트") }
         if p.approvalsReached { on.append("내 PR 머지 가능") }
         if p.conflict { on.append("내 PR 충돌") }

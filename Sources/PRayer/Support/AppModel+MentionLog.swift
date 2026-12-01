@@ -1,0 +1,120 @@
+import Foundation
+import PRayerCore
+
+/// 나를 부른 글의 기록(MentionLog) — 목록 탭 "@ Mentions"(MentionListPane)와 멘션 알림.
+///
+/// 받을 때마다(`detectChangesAndNotify`) 그 목록의 PR 에서 찾아 쌓는다. 앱을 켤 때·잠에서 깰 때는 그동안 닫히거나 머지된
+/// PR 에서도 찾는다(`catchUpMentions`) — 늘 받는 리뷰 대기 목록은 열린 PR 만 받아서, 그사이 닫힌 PR 의 멘션은 안 보인다.
+///
+/// 확인은 사람이 그 글로 찾아갔을 때만 적는다: Mentions 탭의 줄·목록 활동 줄의 @me·멘션 알림을 누르거나 "모두 확인". PR 을 열기만
+/// 해서는 적지 않는다 — AI 리뷰 탭을 보고 있었다면 그 글을 본 것이 아니다.
+extension AppModel {
+    /// "@ Mentions" 탭의 숫자.
+    var unreadMentionCount: Int { mentionLog?.unreadCount ?? 0 }
+
+    func loadMentionLog() async {
+        if var log = await store.loadMentionLog() {
+            if log.prune() { save(mentionLog: log) }
+            mentionLog = log
+        } else {
+            // 처음 켰다 — 지금까지 달린 멘션은 기록에 넣되 확인한 것으로 친다(MentionLog.since).
+            let log = MentionLog(since: Date())
+            mentionLog = log
+            save(mentionLog: log)
+        }
+    }
+
+    /// 받은 PR 에서 나를 부른 글을 기록에 더한다.
+    /// - Returns: 새로 들어온 안 읽은 것(알림이 쓴다).
+    @discardableResult
+    func absorbMentions(from prs: [PullRequestInfo]) -> [MentionRecord] {
+        guard var log = mentionLog, let login = githubAccount?.login else { return [] }
+        let added = log.absorb(prs, viewer: login)
+        // 제목·상태만 새로 적고 바뀐 것이 없으면 쓰지 않는다 — 받을 때마다 파일을 다시 쓰게 된다.
+        guard log != mentionLog else { return added }
+        mentionLog = log
+        save(mentionLog: log)
+        return added
+    }
+
+    /// 새 멘션을 PR 마다 알림 하나로 묶는다. 누르면 그 PR 에서 가장 새 멘션으로 간다.
+    ///
+    /// 같은 글로 알림이 둘 오면 안 된다 — 같은 PR 에 다른 알림이 같이 나가면 그쪽이 맡는 글은 뺀다:
+    /// 내 코멘트 답글이면서 나를 부른 글은 "내 코멘트 답글" 이, 새로 올라온 PR 의 본문 멘션은 "새 PR" 이 알린다.
+    func mentionNotifications(_ added: [MentionRecord], in prs: [PullRequestInfo],
+                              alongside changeSets: [PRChangeSet] = []) -> [(PullRequestInfo, PRChange, String?)] {
+        let prefs = settings.prChangeNotifications
+        guard prefs.mentioned, !added.isEmpty else { return [] }
+        let byKey = Dictionary(prs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var result: [(PullRequestInfo, PRChange, String?, Date)] = []
+        for (prKey, records) in Dictionary(grouping: added, by: \.prKey) {
+            guard let pr = byKey[prKey] else { continue }
+            var records = records
+            let otherAlerts = changeSets.filter { $0.pr.id == prKey }.flatMap(\.changes).filter(prefs.allows)
+            if otherAlerts.contains(where: { if case .repliesToMyComments = $0 { return true }; return false }) {
+                let replyIDs = Set(MyCommentReplies.replies(in: pr, viewer: githubAccount?.login).map(\.id))
+                records.removeAll { $0.replyID.map(replyIDs.contains) ?? false }
+            }
+            if otherAlerts.contains(where: { if case .appeared = $0 { return true }; return false }) {
+                records.removeAll { $0.place == .body }
+            }
+            guard let newest = records.max(by: { $0.at < $1.at }) else { continue }
+            result.append((pr, .mentioned(count: records.count), newest.entryID, newest.at))
+        }
+        return result.sorted { $0.3 > $1.3 }.map { ($0.0, $0.1, $0.2) }
+    }
+
+    /// 앱이 꺼져 있거나 잠든 동안 닫히거나 머지된 PR 에서 나를 부른 것을 찾아 기록에 넣는다(`MentionLog.catchUpQuery`).
+    /// 한 번에 25건만 묻는다 — 기간 없는 검색처럼 오래된 PR 이 섞이면 많이 받을 때 GitHub 이 502 로 끊는다(CLAUDE.md 함정).
+    /// - Parameter since: 마지막으로 목록을 본 시각. 없으면(처음 켬) 따라잡을 것이 없다.
+    func catchUpMentions(since: Date?) async {
+        guard !DemoMode.isOn, let since, let login = githubAccount?.login, mentionLog != nil else { return }
+        let repos = settings.enabledRepos.map(\.repo)
+        guard !repos.isEmpty else { return }
+        do {
+            let slice = try await github.searchSlice(query: MentionLog.catchUpQuery(repos: repos, viewer: login, since: since),
+                                                     pageSize: 25)
+            let added = absorbMentions(from: slice.prs)
+            Log.info("멘션 따라잡기 — 닫힌 PR \(slice.prs.count)건, 새 멘션 \(added.count)건", "app")
+            sendChangeNotifications(mentionNotifications(added, in: slice.prs))
+        } catch {
+            // 다음에 켜거나 깰 때 다시 묻는다. 열린 PR 의 멘션은 목록 받기가 따로 찾는다.
+            Log.info("멘션 따라잡기 실패: \(error.localizedDescription)", "app")
+        }
+    }
+
+    // MARK: - 찾아가기·확인
+
+    /// Mentions 탭의 줄·멘션 알림 — 그 PR 을 고르고 개요 탭의 그 글로 간다. 지금 탭 목록에 없는 PR(닫힘·다른 탭)이면 받아 온다.
+    func openMention(prKey: String, entryID: String) {
+        markMentionsRead(prKey: prKey, entryID: entryID)
+        select(prKey: prKey) { [weak self] in
+            guard let self, self.selectedPRID == prKey else { return }
+            self.detailTab = .overview
+            self.mentionJump = MentionJump(prID: prKey, entryID: entryID)
+        }
+    }
+
+    func markMentionsRead(prKey: String, entryID: String) {
+        guard var log = mentionLog, log.markRead(prKey: prKey, entryID: entryID) else { return }
+        mentionLog = log
+        save(mentionLog: log)
+    }
+
+    func markAllMentionsRead() {
+        guard var log = mentionLog, log.markAllRead() else { return }
+        mentionLog = log
+        save(mentionLog: log)
+    }
+
+    func markMentionUnread(_ id: String) {
+        guard var log = mentionLog, log.markUnread(id) else { return }
+        mentionLog = log
+        save(mentionLog: log)
+    }
+
+    private func save(mentionLog log: MentionLog) {
+        guard !DemoMode.isOn else { return }
+        Task { [store] in await store.save(mentionLog: log) }
+    }
+}
