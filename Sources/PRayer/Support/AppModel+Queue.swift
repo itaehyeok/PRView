@@ -1059,6 +1059,9 @@ extension AppModel {
             let text: String
             if DemoMode.isOn {
                 #if DEBUG
+                if let delay = DebugLaunch.diffDelay {
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                }
                 text = DemoData.diff(for: pr)
                 #else
                 text = ""

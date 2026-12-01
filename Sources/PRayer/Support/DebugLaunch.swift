@@ -186,6 +186,15 @@ enum DebugLaunch {
     static var scrollSweep: CGFloat? { value("PRAYER_DEBUG_SCROLL_SWEEP").flatMap(Double.init).map { CGFloat($0) } }
     static var sweepKeyToggles: Int { value("PRAYER_DEBUG_SWEEP_TOGGLE_KEY").flatMap(Int.init) ?? 0 }
     static var diffFile: String? { value("PRAYER_DEBUG_DIFF_FILE") }
+    /// `PRAYER_DEBUG_DIFF_DELAY=20` — 데모 모드에서 diff 를 그 초만큼 늦게 준다. 목록에서 리뷰를 누른 뒤 diff 를 받는 동안
+    /// 알약이 미리 뜨는지(낙관적 표시, `AppModel.pendingRowReviews`) 보는 캡처용.
+    static var diffDelay: Double? { value("PRAYER_DEBUG_DIFF_DELAY").flatMap(Double.init) }
+    /// `PRAYER_DEBUG_ROW_PRESS=126` — 데모 모드에서 자리를 연 뒤 그 번호 PR 의 diff 리뷰를 목록 버튼처럼 누른다(`reviewNow`).
+    /// `PRAYER_DEBUG_DIFF_DELAY` 와 같이 줘서 diff 를 기다리는 동안의 알약을 본다. **diff 가 오면 진짜 리뷰가 큐에 들어가니**
+    /// 그 전에 앱을 끄거나 아래 취소를 같이 준다.
+    static var rowPress: Int? { value("PRAYER_DEBUG_ROW_PRESS").flatMap(Int.init) }
+    /// `PRAYER_DEBUG_ROW_PRESS_CANCEL=3` — ROW_PRESS 로 누른 그 초 뒤 알약의 취소 버튼을 누른 것처럼 거둔다(되돌림 확인).
+    static var rowPressCancel: Double? { value("PRAYER_DEBUG_ROW_PRESS_CANCEL").flatMap(Double.init) }
     static var editText: String? { value("PRAYER_DEBUG_EDIT_TEXT") }
     static var opensCommentPanel: Bool { value("PRAYER_DEBUG_REVIEW_PANEL") == "comments" }
 
@@ -356,6 +365,13 @@ struct DebugLaunchModifier: ViewModifier {
             }
             if let who = DebugLaunch.who {
                 model.filter.who = who
+            }
+            if let number = DebugLaunch.rowPress, DemoMode.isOn, let pr = model.prs.first(where: { $0.number == number }) {
+                model.reviewNow(pr: pr)
+                if let after = DebugLaunch.rowPressCancel {
+                    try? await Task.sleep(for: .seconds(after))
+                    model.cancel(jobID: pr.id)
+                }
             }
             if DebugLaunch.showAbout {
                 AboutPanel.show()
