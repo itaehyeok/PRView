@@ -131,6 +131,32 @@ enum DemoData {
 
     // MARK: - PR
 
+    /// "@ Mentions" 탭의 기록(MentionLog) — 데모 목록의 멘션 셋에, 머지된 PR·닫힌 PR 에서 불린 것 하나씩을 더한다. 하루 넘은 것은
+    /// 확인한 것으로 둬서 확인 안 함(파란 점)·확인함 두 모양이 같이 보이게 한다. 디스크의 기록은 읽지도 쓰지도 않는다.
+    @MainActor
+    static func seedMentions(into model: AppModel) {
+        var log = MentionLog(since: .distantPast)
+        log.absorb(model.prs, viewer: viewer)
+        if var merged = model.prs.first(where: { $0.repo == sdk && $0.number == 42 }) {
+            merged.state = "MERGED"
+            merged.issueComments.append(PRIssueComment(author: "riley-acme",
+                                                       body: "@you-acme 지난번 말씀하신 대로 캐시 상한을 메모리 경고 때 절반으로 줄이게 바꿨어요.",
+                                                       createdAt: Date().addingTimeInterval(-20 * 3_600)))
+            log.absorb([merged], viewer: viewer)
+        }
+        // 닫힌 PR 에서 불린 것도 하나 — 끝난 PR 줄 두 색(머지 보라·닫힘 빨강)이 같이 보이게.
+        if var closed = model.prs.first(where: { $0.number == 133 }) {
+            closed.state = "CLOSED"
+            closed.issueComments.append(PRIssueComment(author: closed.author,
+                                                       body: "이건 @you-acme 님 PR 로 합쳐서 닫을게요.",
+                                                       createdAt: Date().addingTimeInterval(-5 * 86_400)))
+            log.absorb([closed], viewer: viewer)
+        }
+        let older = log.records.filter { $0.at < Date().addingTimeInterval(-86_400) }.map(\.id)
+        log.markRead(Set(older))
+        model.mentionLog = log
+    }
+
     static func prs(now: Date) -> [PullRequestInfo] {
         func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
         func pr(_ repo: RepoID, _ number: Int, _ title: String, author: String, body: String = "",

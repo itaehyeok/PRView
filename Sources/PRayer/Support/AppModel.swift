@@ -1205,6 +1205,7 @@ final class AppModel {
             DemoData.load(into: self)
             // 데모 답글이 모두 안 읽은 것으로 보이게(디스크의 읽음 기록은 읽지 않는다).
             myReplyRead = MyReplyReadState(since: .distantPast)
+            DemoData.seedMentions(into: self)
             return
         }
         #endif
