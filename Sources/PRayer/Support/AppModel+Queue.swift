@@ -124,6 +124,7 @@ extension AppModel {
             banner = Banner(kind: .error, message: problem)
             return
         }
+        recordUsage(.cliUpdate)
         claudeUpdateWatch?.cancel()
         Log.info("claude 업데이트 창 열림 — 끝나기를 기다림", "app")
         claudeUpdateWatch = Task { [weak self] in
