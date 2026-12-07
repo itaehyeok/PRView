@@ -16,7 +16,9 @@ public enum LoginScript {
     }
 
     /// - Parameter resultPath: 끝나면 결과를 남길 파일. nil 이면 남기지 않는다(기다리는 쪽이 없는 창).
-    public static func text(appName: String, title: String, command: String, resultPath: String?) -> String {
+    /// - Parameter doneWord: 끝 안내에 넣을 일 이름과 조사("로그인이", "업데이트가"). 로그인 말고 다른 일에도 이 창을 쓴다.
+    public static func text(appName: String, title: String, command: String, resultPath: String?,
+                            doneWord: String = "로그인이") -> String {
         guard let resultPath else {
             return """
                 #!/bin/bash
@@ -44,9 +46,9 @@ public enum LoginScript {
             finish "$code"
             echo
             if [ "$code" -eq 0 ]; then
-              echo "로그인이 끝났습니다. 이 창은 닫아도 됩니다 — \(appName) 가 바로 다시 확인합니다."
+              echo "\(doneWord) 끝났습니다. 이 창은 닫아도 됩니다 — \(appName) 가 바로 다시 확인합니다."
             else
-              echo "로그인이 끝나지 않았습니다(종료 코드 $code). 이 창을 닫고 \(appName) 에서 다시 시도하세요."
+              echo "\(doneWord) 끝나지 않았습니다(종료 코드 $code). 이 창을 닫고 \(appName) 에서 다시 시도하세요."
             fi
             """
     }

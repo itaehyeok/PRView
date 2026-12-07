@@ -46,8 +46,23 @@ enum EngineLogin {
         return run(title: "Claude Code 설치", command: command, fileName: claudeInstallName, reportsResult: true)
     }
 
+    /// 이 맥의 CLI 를 올린다 — 새 모델은 앱이 아니라 CLI 업데이트로 들어온다(`ClaudeLatest`).
+    ///
+    /// 앱 안에서 몰래 돌리지 않고 터미널을 연다. 설치 방법(공식 설치·Homebrew·npm)에 따라 `claude update` 가
+    /// 직접 올리지 못하고 할 일을 글로 알려 주기도 해서, 그 글을 사용자가 읽을 수 있어야 한다.
+    @discardableResult
+    static func openUpdate(path: String) -> String? {
+        guard FileManager.default.isExecutableFile(atPath: path) else {
+            return "Claude Code CLI 를 찾지 못했습니다(\(path)). 먼저 설치하세요."
+        }
+        let quoted = path.contains(" ") ? "\"\(path)\"" : path
+        return run(title: "Claude Code 업데이트", command: "\(quoted) update", fileName: claudeUpdateName,
+                   reportsResult: true, doneWord: "업데이트가")
+    }
+
     static let claudeLoginName = "claude-login"
     static let claudeInstallName = "claude-install"
+    static let claudeUpdateName = "claude-update"
 
     /// Codex 로그인 — `codex login` 이 브라우저를 열어 ChatGPT 로 붙는다. 이것도 대화형이라 터미널에서 한다.
     @discardableResult
@@ -80,12 +95,13 @@ enum EngineLogin {
         AppPaths.support.appendingPathComponent("\(fileName).result")
     }
 
-    private static func run(title: String, command: String, fileName: String, reportsResult: Bool = false) -> String? {
+    private static func run(title: String, command: String, fileName: String, reportsResult: Bool = false,
+                            doneWord: String = "로그인이") -> String? {
         let result = resultFile(fileName)
         // 지난 창의 결과가 남아 있으면 기다리자마자 그걸 읽는다.
         try? FileManager.default.removeItem(at: result)
         let script = LoginScript.text(appName: AppInfo.displayName, title: title, command: command,
-                                      resultPath: reportsResult ? result.path : nil)
+                                      resultPath: reportsResult ? result.path : nil, doneWord: doneWord)
         let url = AppPaths.support.appendingPathComponent("\(fileName).command")
         do {
             try script.write(to: url, atomically: true, encoding: .utf8)

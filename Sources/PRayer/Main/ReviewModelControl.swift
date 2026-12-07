@@ -100,6 +100,7 @@ struct ReviewRelaunchControls: View {
 ///   엔진별 하위 메뉴 D 는 보고 고르지 않았다). 고른 모델이 곧 엔진이다(`ReviewEngineKind(model:)`). 연결 안 된 쪽은 "연결하기…" 한 줄로
 ///   설정 › 연결에 보낸다 — 하나만 붙인 사람이 다른 쪽을 나중에 붙이는 길이다. 그 아래 '과거 버전 고르기'
 ///   (두 엔진의 지난 버전 + '모델 이름 직접 입력…').
+/// - 이 맥의 Claude Code 가 새 모델을 모르면 Claude Code 구역 끝에 업데이트 안내 세 줄(`claudeUpdateItems`).
 /// - Effort: 단계 이름만. Claude 는 CLI 가 `--help` 에 적은 것, Codex 는 그 모델이 받는다고 알려 준 것 — 바뀌거나 늘어도 따라간다.
 ///   고르지 않았으면 CLI 가 밝힌 그 모델의 기본값을, 모르면 "Effort" 를 보인다.
 /// - 상세 화면 맨 아래 대화창도 같은 두 칸을 쓴다(`chat`, 2026-11-05 시안 A 사용자 결정). 그때는 그 대화를 만든 엔진의
@@ -223,8 +224,22 @@ struct ReviewModelPills: View {
                 ForEach(options) { option in
                     checkItem(title(for: option), isOn: modelID == option.id) { chooseModel(option.id) }
                 }
+                if engine == .claude, let update = model.claudeModelUpdate {
+                    claudeUpdateItems(update)
+                }
             }
         }
+    }
+
+    /// 이 맥의 CLI 가 새 모델을 모를 때 — 무엇이 나왔는지, 왜 못 고르는지, 어떻게 하는지를 세 줄로(시안 A, 2026-12-07
+    /// 사용자 결정). 새 모델은 앱이 아니라 CLI 업데이트로 들어오는데(`ClaudeLatest`), 그걸 모르면 앱이 낡은 줄 안다.
+    /// 앞 두 줄은 누를 수 없는 글이다.
+    @ViewBuilder
+    private func claudeUpdateItems(_ update: ClaudeModelUpdate) -> some View {
+        Divider()
+        Text("새 모델: \(update.modelNames)")
+        Text("Claude Code v\(update.installedVersion) 가 옛 버전이라 아직 못 고릅니다")
+        Button("Claude Code 업데이트…") { model.openClaudeUpdate() }
     }
 
     @ViewBuilder
