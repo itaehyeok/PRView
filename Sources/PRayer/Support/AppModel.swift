@@ -186,6 +186,12 @@ final class AppModel {
     var rememberedModels: [String] = []
     /// 이번 실행에서 이미 물어본 CLI(경로|버전). 실패해도 앱 전환마다 다시 띄우지 않게 한다.
     @ObservationIgnored private var modelProbeAttempt: String?
+    /// 공개된 계열별 최신 모델과 최신 CLI 버전(`ClaudeLatest`). 이 맥의 CLI 가 새 모델을 모르면 모델 메뉴가 업데이트를 권한다.
+    var claudeLatest: ClaudeLatest?
+    /// 이번 실행에서 이미 받으러 간 시간 칸. 못 받아도 앱 전환마다 다시 받지 않게.
+    @ObservationIgnored var claudeLatestAttempt: Int?
+    /// 터미널의 `claude update` 창이 끝나기를 기다리는 것.
+    @ObservationIgnored var claudeUpdateWatch: Task<Void, Never>?
     /// Codex CLI 상태. 깔지 않은 사람도 많다 — nil 이면 아직 안 봤다(`checkCodex`).
     var codexStatus: EngineStatus?
     /// Codex 가 알려 준 모델 목록(`CodexCatalog`). 계열 → 실제 모델, 모델마다 effort 단계.
@@ -1353,6 +1359,7 @@ final class AppModel {
         await noteEngineConnected(.claude, status: status)
         Log.info("claude 상태: 설치=\(status.isInstalled) 로그인=\(status.loginKnown ? String(status.loggedIn) : "모름") 계정=\(status.accountLabel ?? "-") 버전=\(status.version ?? "-")", "app")
         refreshModelCatalogIfNeeded(path: path, status: status)
+        refreshClaudeLatestIfNeeded(status: status)
         if recovered {
             noteEngineLoginRecovered()
         }
@@ -1389,6 +1396,37 @@ final class AppModel {
 
     /// Effort 칸의 단계 — CLI 가 `--help` 에 적은 것. 못 읽었으면 기본 단계.
     var effortLevels: [String] { EffortLevel.levels(catalog: modelCatalog) }
+
+    /// 이 맥의 CLI 로는 못 고르는 새 모델. 있으면 모델 메뉴가 Claude Code 업데이트를 권한다.
+    /// CLI 를 올리면 버전이 최신과 같아져 곧바로 nil 이 된다 — 다시 받을 때까지 기다리지 않는다.
+    var claudeModelUpdate: ClaudeModelUpdate? {
+        guard claudeStatus?.isReady == true else { return nil }
+        return claudeLatest?.update(for: modelCatalog, installedVersion: claudeStatus?.version)
+    }
+
+    /// 공개 모델 목록·최신 버전을 12시간에 한 번 받는다. 기다리지 않는다.
+    private func refreshClaudeLatestIfNeeded(status: EngineStatus) {
+        guard !DemoMode.isOn, status.isReady, claudeLatest?.isFresh() != true else { return }
+        let bucket = Int(Date().timeIntervalSince1970 / ClaudeLatest.maxAge)
+        guard claudeLatestAttempt != bucket else { return }
+        claudeLatestAttempt = bucket
+        Task { [weak self] in
+            // 업데이트 채널은 CLI 설정을 따른다 — `stable` 인 사람에게 `latest` 를 견주면 올려도 안 바뀌는데 계속 권한다.
+            let settingsFile = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude/settings.json")
+            let channel = ClaudeLatest.channel(inSettings: try? Data(contentsOf: settingsFile))
+            guard let latest = await ClaudeLatest.fetch(channel: channel) else {
+                Log.error("공개 모델 목록·최신 버전을 받지 못했다(채널 \(channel))", "app")
+                return
+            }
+            let targets = latest.aliasTargets.keys.sorted().map { "\($0)=\(latest.aliasTargets[$0]?.modelID ?? "?")" }
+            Log.info("최신 Claude Code(\(channel)): v\(latest.cliVersion) · \(targets.joined(separator: " "))", "app")
+            guard let self else { return }
+            claudeLatest = latest
+            if let update = claudeModelUpdate {
+                Log.info("새 모델 있음: \(update.modelNames) — claude v\(update.installedVersion) → v\(update.latestVersion)", "app")
+            }
+        }
+    }
 
     func modelOption(id: String) -> ReviewModelOption? {
         switch ReviewEngineKind(model: id) {

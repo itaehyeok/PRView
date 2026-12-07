@@ -63,6 +63,15 @@ final class LoginScriptTests: XCTestCase {
         XCTAssertTrue(text.contains("gh auth login"))
     }
 
+    /// 로그인 말고 다른 일(CLI 업데이트)에 쓴 창은 끝 안내에 그 일 이름을 넣는다.
+    func testDoneWordNamesTheJob() {
+        let text = LoginScript.text(appName: "PRayer", title: "Claude Code 업데이트", command: "claude update",
+                                    resultPath: "/tmp/x.result", doneWord: "업데이트가")
+        XCTAssertTrue(text.contains("업데이트가 끝났습니다"))
+        XCTAssertTrue(text.contains("업데이트가 끝나지 않았습니다"))
+        XCTAssertFalse(text.contains("로그인이"))
+    }
+
     func testWaitReadsResultAndRemovesIt() async throws {
         let file = resultFile
         Task.detached {

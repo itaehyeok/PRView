@@ -116,6 +116,28 @@ extension AppModel {
         watchEngineLogin(result: EngineLogin.resultFile(EngineLogin.claudeInstallName))
     }
 
+    /// 터미널에서 `claude update` 를 돌린다. 끝나면 상태를 다시 봐서, 버전이 바뀌었으면 모델 목록도 다시 묻는다
+    /// (`refreshModelCatalogIfNeeded`). 그 전에 PRView 로 돌아와도 앱 전환 때의 확인이 같은 일을 한다.
+    func openClaudeUpdate() {
+        let before = claudeStatus?.version
+        if let problem = EngineLogin.openUpdate(path: settings.claudePath) {
+            banner = Banner(kind: .error, message: problem)
+            return
+        }
+        claudeUpdateWatch?.cancel()
+        Log.info("claude 업데이트 창 열림 — 끝나기를 기다림", "app")
+        claudeUpdateWatch = Task { [weak self] in
+            let outcome = await LoginScript.waitForResult(at: EngineLogin.resultFile(EngineLogin.claudeUpdateName),
+                                                          timeout: Self.engineLoginTimeout)
+            guard !Task.isCancelled, let self else { return }
+            Log.info("claude 업데이트 창 끝남: \(outcome)", "app")
+            await self.checkClaude()
+            guard let now = self.claudeStatus?.version, now != before else { return }
+            self.banner = Banner(kind: .info,
+                                 message: "Claude Code 를 v\(now) 로 올렸습니다. 새 모델이 모델 메뉴에 곧 보입니다.")
+        }
+    }
+
     /// Codex 로그인 창. Claude 처럼 끝나기를 기다렸다가 상태를 다시 본다.
     private func openCodexLogin() {
         Task { [weak self] in

@@ -164,6 +164,10 @@ Finder 에 `PRView - <작업>` 으로 뜨게 한다** — 이름만 보고 어�
 - **새 모델이 안 보이면 앱이 아니라 CLI 가 낡은 것이다.** 앱이 부르는 `~/.local/bin/claude` 는
   Claude 데스크톱 앱이 올리는 CLI 와 따로라 뒤처질 수 있다(2026-09-29 실측: 2.1.258 vs 2.1.281 —
   `opus` 가 한쪽은 Opus 5, 다른 쪽은 Opus 5.5). `claude update` 후 앱으로 돌아오면 목록이 바뀐다.
+  자동 업데이트를 꺼 둔 CLI 는 몇 달씩 묵는다. 그래서 앱이 CLI 가 받는 공개 파일 둘(모델 목록의
+  `provider_alias_targets`, 채널별 최신 버전)을 12시간마다 받아(`ClaudeLatest`, 토큰·로그인 없음) 이 맥의 CLI 가 푼
+  모델보다 새 것이 있고 CLI 도 최신이 아니면, 모델 메뉴의 Claude Code 구역 끝에 "새 모델 · 왜 못 고르는지 ·
+  Claude Code 업데이트…" 세 줄을 띄운다(시안 A, 2026-12-07 사용자 결정). 업데이트는 터미널 창(`EngineLogin.openUpdate`).
 - **모델 확인에 `/model` 말고 다른 입력을 쓰지 마라.** 일반 문장은 API 로 가서 앱을 켤 때마다
   토큰을 쓴다. `/model` 이 API 로 넘어가게 바뀌면 `spentTokens` 로 잡혀 그 버전에서는 다시 묻지 않는다.
 - **Codex(`CodexRunner`, 실측 0.149.0)** — `codex app-server` 는 답하기 전에 표준 입력이 닫히면 답 없이 끝난다(답을 받을
