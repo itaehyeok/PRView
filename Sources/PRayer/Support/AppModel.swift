@@ -387,6 +387,8 @@ final class AppModel {
             if showingMentions, !oldValue { recordUsage(.mentionsOpen) }
         }
     }
+    /// 눌렀지만 아직 목록을 안 바꾼 탭(AppModel+ListTab `switchListTab`). 탭 줄과 목록 위 덮개만 읽는다.
+    var pendingListTab: ListTab?
     /// 통계를 열 때 고르고 있던 PR. 통계 버튼으로 닫으면 이 PR 로 돌아간다.
     @ObservationIgnored var prBeforeTeamStats: String?
     /// 통계 화면의 기간·받은 재료. 화면이 아니라 여기 둔다 — PR 을 보다 돌아올 때마다 다시 받지 않게.
@@ -2010,8 +2012,8 @@ final class AppModel {
         forgetDiffsIfBaseChanged(from: prs, to: next)
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         // 지난 목록을 보이며 받던 것을 다 받았다 — 목록 머리 줄이 "최신" 을 잠깐 보인다. 빈 목록을 채운 것·그려 둔 적 없는
-        // 탭은 "가져오는 중" 이 없었거나 견줄 것이 없다. 여러 페이지 탭은 첫 페이지에서 걷혀(isShowingCachedList) 여기
-        // 오지 않는다.
+        // 탭은 "가져오는 중" 이 없었거나 견줄 것이 없다. 받은 데까지 먼저 그린 탭(보일 목록이 없던 탭)은 첫 묶음에서
+        // 걷혀(isShowingCachedList) 여기 오지 않는다.
         let endsStaleRefresh = isShowingCachedList && isFinal && baseline != nil && !shown.isEmpty
 
         guard !change.isEmpty, isFinal, !reduceMotion else {
@@ -2266,9 +2268,14 @@ final class AppModel {
             // 받기 전에 이 탭에 그려 둔 목록(지난 목록·앞 조회). 여기 없던 PR 만 "새로 온 것" 으로 보고 펼쳐 넣는다
             // (applyFetched). 그려 둔 적이 없는 탭이면 nil — 처음 채우는 것은 펼치지 않는다.
             let baseline = listCache[scopeAtStart.storageValue] == nil ? nil : Set(prs.map(\.id))
+            // 받은 데까지 먼저 그리는 것은 보일 목록이 없을 때만 한다. 지난 목록이 보이고 있으면 다 받은 뒤 한 번만 바꾼다 —
+            // 목록은 바뀔 때마다 행 전부를 다시 재서(일반 VStack) 90행이면 한 번에 0.24~0.7초 메인을 막는다. 예전에는
+            // 25건 묶음마다 바꿔, All PRs 를 전부 다시 받는 30~40초 동안 오른쪽 상세까지 여러 번 멈췄다(사용자 지적 2026-12-08).
+            let drawsPartial = baseline == nil || visiblePRs.isEmpty
             let result = try await fetchScope(scopeAtStart) { [weak self] partial in
-                // 받는 도중에 탭을 옮겼다면 이 결과는 남의 것이다. 붙이면 목록이 섞인다.
+                // 받는 도중에 탭을 옮겼다면 이 결과는 남의 것이다. 붙이면 목록이 섞인다. false 면 그만 받는다.
                 guard let self, self.listScope == scopeAtStart else { return false }
+                guard drawsPartial else { return true }
                 // 아직 받는 중이라는 것을 목록이 알아야 "필터로 N건 숨김" 을 단정하지 않는다.
                 self.isLoadingMore = true
                 self.applyFetched(partial, baseline: baseline, isFinal: false)

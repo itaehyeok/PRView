@@ -26,7 +26,7 @@ extension AppModel {
     /// 예전에는 매번 전부 자세히 받아 리뷰 대기 한 번에 40점이 들었다(실측). 30분마다·새로고침을 누를 때·맥이 깨어날 때는
     /// 전부 받는다(`lastFullSync`) — 훑기로 못 가르는 변화가 있어도 그때 바로잡힌다.
     ///
-    /// - Parameter progress: 자세히 받을 것이 여러 묶음일 때 받은 데까지 늘어놓은 목록. 처음 채울 때 먼저 그리려고 쓴다.
+    /// - Parameter progress: 자세히 받을 것이 여러 차례일 때 차례마다 받은 데까지 늘어놓은 목록. 처음 채울 때 먼저 그리려고 쓴다.
     ///   false 를 돌려주면 그만 받는다(탭을 옮겼다).
     func fetchScope(_ scope: PRListScope,
                     progress: (([PullRequestInfo]) -> Bool)? = nil) async throws -> ScopeFetch {
@@ -64,15 +64,33 @@ extension AppModel {
         probes = probes.filter { seen.insert($0.key).inserted }
 
         let wanted = PRFetchPlan.nodesToFetch(probes, known: knownPRs, fullSync: full)
+        let chunks = stride(from: 0, to: wanted.count, by: PRFetchPlan.detailChunk).map {
+            Array(wanted[$0..<min($0 + PRFetchPlan.detailChunk, wanted.count)])
+        }
+        // 묶음 몇 개씩(`PRFetchPlan.detailConcurrency`) 동시에 보내고, 다 오면 받은 데까지 늘어놓는다. 하나라도 실패하면
+        // 나머지도 거두고 던진다 — 예전에 하나씩 보낼 때와 같다.
+        let client = github
         var detailed = 0
-        for start in stride(from: 0, to: wanted.count, by: PRFetchPlan.detailChunk) {
-            let chunk = Array(wanted[start..<min(start + PRFetchPlan.detailChunk, wanted.count)])
-            let result = try await github.pullRequests(nodeIDs: chunk)
-            cost += result.cost
-            rateRemaining = result.rateRemaining ?? rateRemaining
-            detailed += result.prs.count
-            for pr in result.prs { knownPRs[pr.id] = pr }
-            if let progress, start + chunk.count < wanted.count {
+        for start in stride(from: 0, to: chunks.count, by: PRFetchPlan.detailConcurrency) {
+            let wave = chunks[start..<min(start + PRFetchPlan.detailConcurrency, chunks.count)]
+            let results = try await withThrowingTaskGroup(
+                of: (prs: [PullRequestInfo], rateRemaining: Int?, cost: Int).self
+            ) { group in
+                for chunk in wave {
+                    group.addTask { try await client.pullRequests(nodeIDs: chunk) }
+                }
+                var collected: [(prs: [PullRequestInfo], rateRemaining: Int?, cost: Int)] = []
+                for try await result in group { collected.append(result) }
+                return collected
+            }
+            for result in results {
+                cost += result.cost
+                detailed += result.prs.count
+                for pr in result.prs { knownPRs[pr.id] = pr }
+            }
+            // 동시에 보낸 것끼리는 오는 순서가 섞인다 — 가장 적게 남은 값이 가장 늦게 잰 값이다.
+            rateRemaining = results.compactMap(\.rateRemaining).min() ?? rateRemaining
+            if let progress, start + wave.count < chunks.count {
                 let partial = PRFetchPlan.assemble(probes, known: knownPRs).sorted { $0.createdAt > $1.createdAt }
                 guard progress(partial) else { throw CancellationError() }
             }

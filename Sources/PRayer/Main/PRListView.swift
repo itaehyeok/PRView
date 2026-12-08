@@ -17,134 +17,141 @@ struct PRListView: View {
             // 레포 탭은 툴바 아래 창 너비 줄로 옮겼다(RepoStrip) — 목록 폭 안에서는 레포 둘만 있어도 넘쳤다.
             scopeTabs
             Divider()
-            // "@me" 탭이면 목록 칸에 PR 대신 나를 부른 글의 기록을 연다(MentionListPane, 시안 B). 검색·필터는 PR 목록 몫이라
-            // 그동안 내린다.
-            if model.showingMentions {
-                MentionListPane()
-            } else {
-                searchField
-                Divider()
-                // 건수·갱신 시각·새로고침. 받을 레포가 없으면 셀 것도 받을 것도 없다.
-                // All·@me·Replies 와 라벨 고르기는 검색줄의 필터 창 안에 있다(2026-11-05 사용자 결정 — 늘 펼쳐 둔 줄이 자리를 먹었다).
-                if !model.settings.enabledRepos.isEmpty {
-                    ListHeader()
-                }
-                // @me·Replies 나 라벨로 좁혔다는 사실은 목록 위가 늘 말한다 — 안 그러면 "PR 이 왜 이것뿐이지" 가 된다.
-                // 켜진 것만 칩으로 나오고, 아무것도 안 켜졌으면 띠가 없다.
-                if model.filter.who != .all || !model.filter.onlyLabels.isEmpty {
-                    activeFilterBar
+            // 탭을 누르면 목록이 바뀌기 전에 이 칸을 흐리게 덮고 "여는 중" 을 띄운다(TabSwitchCover · AppModel+ListTab).
+            VStack(spacing: 0) {
+                // "@me" 탭이면 목록 칸에 PR 대신 나를 부른 글의 기록을 연다(MentionListPane, 시안 B). 검색·필터는 PR 목록
+                // 몫이라 그동안 내린다.
+                if model.showingMentions {
+                    MentionListPane()
+                } else {
+                    searchField
                     Divider()
-                }
-                // 여럿 고른 것은 우클릭해야 쓸 수 있다 — 메뉴는 눈에 안 보이니 고른 사실과 할 일을 목록 위가 말한다.
-                // 탭·필터를 바꿔 고른 것이 안 보이게 되면 띠도 내린다(우클릭도 보이는 것만 다룬다 — listTargets).
-                let chosenCount = model.listSelection.isMultiple
-                    ? model.visiblePRs.filter { model.listSelection.ids.contains($0.id) }.count : 0
-                if chosenCount > 1 {
-                    selectionBar(count: chosenCount)
-                    Divider()
-                }
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        // 지연 스택(LazyVStack)을 쓰지 않는다 — Approve 칩이 날고 행이 빠지는 사이에 배치가 끝나지 않아 앱이
-                        // 멈췄다(2026-10-30 실측, 0.6.2: CPU 100%, 메인 스레드가 `GraphHost.flushTransactions` 안에서
-                        // `AllItemsPhaseMutation` → 배치 → `LazyLayoutViewCache.signalPrefetch` 를 끝없이 되풀이). 변경 파일 탭이
-                        // 겪은 것과 같은 순환이다(DiffView `rowPageSize` 주석). 행 높이가 활동 목록 유무·제목 줄 수로 크게 달라
-                        // 지연 스택의 높이 추정이 배치마다 바뀌는데, 그 사이 행이 애니메이션으로 빠지며 아래 행 자리가 매 프레임
-                        // 바뀌었다. 목록은 많아야 탭 하나에 수십 건 + 검색 아래 구역 50건이라 다 그려도 된다.
-                        VStack(spacing: 2) {
-                            // 내가 올린 것은 맨 위에 따로 묶는다(MyPRSection 주석 참고).
-                            MyPRSection(onRowTap: { listFocused = true })
-                            ForEach(model.visiblePRs) { pr in
-                                PRRow(pr: pr) {
-                                    listFocused = true
-                                    model.clickListPR(pr)
-                                }
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(rowBackground(pr))
-                                    // 방금 새로 들어온 행은 옅은 바탕이 잠깐 남는다(AppModel.freshPRs). 고른 행의 바탕 뒤에 깐다.
-                                    .background {
-                                        if model.freshPRs.contains(pr.id) {
-                                            RoundedRectangle(cornerRadius: 6)
-                                                .fill(Color.accentColor.opacity(0.09))
-                                                .transition(.opacity)
-                                        }
-                                    }
-                                    .overlay(alignment: .leading) {
-                                        if isMarked(pr) {
-                                            RoundedRectangle(cornerRadius: 1.5)
-                                                .fill(Color.accentColor)
-                                                .frame(width: 3)
-                                                .padding(.vertical, 4)
-                                        } else if pr.viewerReviewedWithoutApproval {
-                                            RoundedRectangle(cornerRadius: 1.5)
-                                                .fill(Color.orange)
-                                                .frame(width: 3)
-                                                .padding(.vertical, 4)
-                                        }
-                                    }
-                                    // 처리를 마쳐 곧 빠지는 행은 남은 시간에 걸쳐 흐려진다.
-                                    // `background`·선택 막대까지 같이 옅어지도록 그 **뒤**에 건다.
-                                    .leavingFade(deadline: model.leavingDeadline(for: pr))
-                                    // Approve 칩이 이 행에서 떠나면 행은 바로 감춘다 — 칩이 행에서 빠져나온 것처럼 보이게.
-                                    .opacity(model.hasLaunchedFlight(pr) ? 0 : 1)
-                                    .animation(.easeOut(duration: 0.16), value: model.hasLaunchedFlight(pr))
-                                    .contentShape(Rectangle())
-                                    // ⌘·⇧ 클릭으로 여러 개를 고른다 — 같이 고른 것을 우클릭해 한꺼번에 리뷰한다.
-                                    .onTapGesture {
+                    // 건수·갱신 시각·새로고침. 받을 레포가 없으면 셀 것도 받을 것도 없다.
+                    // All·@me·Replies 와 라벨 고르기는 검색줄의 필터 창 안에 있다(2026-11-05 사용자 결정 — 늘 펼쳐 둔 줄이 자리를 먹었다).
+                    if !model.settings.enabledRepos.isEmpty {
+                        ListHeader()
+                    }
+                    // @me·Replies 나 라벨로 좁혔다는 사실은 목록 위가 늘 말한다 — 안 그러면 "PR 이 왜 이것뿐이지" 가 된다.
+                    // 켜진 것만 칩으로 나오고, 아무것도 안 켜졌으면 띠가 없다.
+                    if model.filter.who != .all || !model.filter.onlyLabels.isEmpty {
+                        activeFilterBar
+                        Divider()
+                    }
+                    // 여럿 고른 것은 우클릭해야 쓸 수 있다 — 메뉴는 눈에 안 보이니 고른 사실과 할 일을 목록 위가 말한다.
+                    // 탭·필터를 바꿔 고른 것이 안 보이게 되면 띠도 내린다(우클릭도 보이는 것만 다룬다 — listTargets).
+                    let chosenCount = model.listSelection.isMultiple
+                        ? model.visiblePRs.filter { model.listSelection.ids.contains($0.id) }.count : 0
+                    if chosenCount > 1 {
+                        selectionBar(count: chosenCount)
+                        Divider()
+                    }
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            // 지연 스택(LazyVStack)을 쓰지 않는다 — Approve 칩이 날고 행이 빠지는 사이에 배치가 끝나지 않아 앱이
+                            // 멈췄다(2026-10-30 실측, 0.6.2: CPU 100%, 메인 스레드가 `GraphHost.flushTransactions` 안에서
+                            // `AllItemsPhaseMutation` → 배치 → `LazyLayoutViewCache.signalPrefetch` 를 끝없이 되풀이). 변경 파일 탭이
+                            // 겪은 것과 같은 순환이다(DiffView `rowPageSize` 주석). 행 높이가 활동 목록 유무·제목 줄 수로 크게 달라
+                            // 지연 스택의 높이 추정이 배치마다 바뀌는데, 그 사이 행이 애니메이션으로 빠지며 아래 행 자리가 매 프레임
+                            // 바뀌었다. 목록은 많아야 탭 하나에 수십 건 + 검색 아래 구역 50건이라 다 그려도 된다.
+                            VStack(spacing: 2) {
+                                // 내가 올린 것은 맨 위에 따로 묶는다(MyPRSection 주석 참고).
+                                MyPRSection(onRowTap: { listFocused = true })
+                                ForEach(model.visiblePRs) { pr in
+                                    PRRow(pr: pr) {
                                         listFocused = true
                                         model.clickListPR(pr)
                                     }
-                                    .contextMenu { menu(for: pr) }
-                                    .padding(.horizontal, 6)
-                                    .listRowTransition()
-                                    .id(pr.id)
-                            }
-                            // 목록이 비어 있는 채로 받는 중이면 행이 들어올 자리에 빈 행을 깐다(사용자 선택 2026-10-28, 시안 C
-                            // "빈 행 자리"). 지난 목록을 다시 받는 동안은 머리 줄(ListHeader)이, 뒤 페이지를 이어 받는 동안은
-                            // 맨 아래 줄(ListFooter)이 말한다.
-                            if let continuing = loadingSkeleton {
-                                LoadingSkeleton(
-                                    title: "‘\(model.listScope.label)’ \(continuing ? "이어서 " : "")가져오는 중",
-                                    detail: continuing
-                                        ? PRListScope.continuingDescription(hiddenByFilters: model.emptyDiagnosis.allOffCount > 0)
-                                        : model.listScope.fetchingDescription)
-                            } else if !model.visiblePRs.isEmpty {
-                                // 맨 아래 줄("이어서 가져오는 중")은 마지막 행 바로 밑에 와야 목록이 이어지는 것으로
-                                // 읽힌다 — 필터 안내가 사이에 끼면 목록과 따로 논다(사용자 지적 2026-10-29). 둘을 한 덩어리로
-                                // 둔다 — 따로 두면 행이 펼쳐지는 동안 각자 다른 자리에서 미끄러져 와 잠깐 위아래가 뒤바뀌어 보였다.
-                                VStack(spacing: 0) {
-                                    ListFooter()
-                                    hiddenByFilterNote
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(rowBackground(pr))
+                                        // 방금 새로 들어온 행은 옅은 바탕이 잠깐 남는다(AppModel.freshPRs). 고른 행의 바탕 뒤에 깐다.
+                                        .background {
+                                            if model.freshPRs.contains(pr.id) {
+                                                RoundedRectangle(cornerRadius: 6)
+                                                    .fill(Color.accentColor.opacity(0.09))
+                                                    .transition(.opacity)
+                                            }
+                                        }
+                                        .overlay(alignment: .leading) {
+                                            if isMarked(pr) {
+                                                RoundedRectangle(cornerRadius: 1.5)
+                                                    .fill(Color.accentColor)
+                                                    .frame(width: 3)
+                                                    .padding(.vertical, 4)
+                                            } else if pr.viewerReviewedWithoutApproval {
+                                                RoundedRectangle(cornerRadius: 1.5)
+                                                    .fill(Color.orange)
+                                                    .frame(width: 3)
+                                                    .padding(.vertical, 4)
+                                            }
+                                        }
+                                        // 처리를 마쳐 곧 빠지는 행은 남은 시간에 걸쳐 흐려진다.
+                                        // `background`·선택 막대까지 같이 옅어지도록 그 **뒤**에 건다.
+                                        .leavingFade(deadline: model.leavingDeadline(for: pr))
+                                        // Approve 칩이 이 행에서 떠나면 행은 바로 감춘다 — 칩이 행에서 빠져나온 것처럼 보이게.
+                                        .opacity(model.hasLaunchedFlight(pr) ? 0 : 1)
+                                        .animation(.easeOut(duration: 0.16), value: model.hasLaunchedFlight(pr))
+                                        .contentShape(Rectangle())
+                                        // ⌘·⇧ 클릭으로 여러 개를 고른다 — 같이 고른 것을 우클릭해 한꺼번에 리뷰한다.
+                                        .onTapGesture {
+                                            listFocused = true
+                                            model.clickListPR(pr)
+                                        }
+                                        .contextMenu { menu(for: pr) }
+                                        .padding(.horizontal, 6)
+                                        .listRowTransition()
+                                        .id(pr.id)
+                                }
+                                // 목록이 비어 있는 채로 받는 중이면 행이 들어올 자리에 빈 행을 깐다(사용자 선택 2026-10-28, 시안 C
+                                // "빈 행 자리"). 지난 목록을 다시 받는 동안은 머리 줄(ListHeader)이, 뒤 페이지를 이어 받는 동안은
+                                // 맨 아래 줄(ListFooter)이 말한다.
+                                if let continuing = loadingSkeleton {
+                                    LoadingSkeleton(
+                                        title: "‘\(model.listScope.label)’ \(continuing ? "이어서 " : "")가져오는 중",
+                                        detail: continuing
+                                            ? PRListScope.continuingDescription(hiddenByFilters: model.emptyDiagnosis.allOffCount > 0)
+                                            : model.listScope.fetchingDescription)
+                                } else if !model.visiblePRs.isEmpty {
+                                    // 맨 아래 줄("이어서 가져오는 중")은 마지막 행 바로 밑에 와야 목록이 이어지는 것으로
+                                    // 읽힌다 — 필터 안내가 사이에 끼면 목록과 따로 논다(사용자 지적 2026-10-29). 둘을 한 덩어리로
+                                    // 둔다 — 따로 두면 행이 펼쳐지는 동안 각자 다른 자리에서 미끄러져 와 잠깐 위아래가 뒤바뀌어 보였다.
+                                    VStack(spacing: 0) {
+                                        ListFooter()
+                                        hiddenByFilterNote
+                                    }
+                                }
+                                if showsExtraSearch {
+                                    extraSearchSection
                                 }
                             }
-                            if showsExtraSearch {
-                                extraSearchSection
+                            .padding(.vertical, 6)
+                        }
+                        // ↑↓ 로 PR 을 옮기고 ⇧ 로 같이 고른다 — 클릭과 같은 규칙(RowSelection). 리뷰 대기를 차례로 훑을 때
+                        // 마우스로 행을 하나씩 찾아 누르지 않게. 행을 누르면 목록이 키를 받는다(누르기만으로는 초점이 안 온다).
+                        .focusable()
+                        .focused($listFocused)
+                        .focusEffectDisabled()
+                        .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                            let mine = MyPRSection.shown(model.myOpenPRs, collapsed: myPRCollapsed, showsAll: model.myPRShowsAll)
+                            if let id = model.moveListCursor(by: press.key == .upArrow ? -1 : 1,
+                                                             extend: press.modifiers.contains(.shift), mine: mine,
+                                                             extra: showsExtraSearch ? model.extraSearchPRs : []) {
+                                // 앵커를 주지 않으면 보일 만큼만 움직인다 — 화면 안에서 옮길 땐 목록이 가만히 있다.
+                                proxy.scrollTo(id)
                             }
+                            return .handled
                         }
-                        .padding(.vertical, 6)
-                    }
-                    // ↑↓ 로 PR 을 옮기고 ⇧ 로 같이 고른다 — 클릭과 같은 규칙(RowSelection). 리뷰 대기를 차례로 훑을 때
-                    // 마우스로 행을 하나씩 찾아 누르지 않게. 행을 누르면 목록이 키를 받는다(누르기만으로는 초점이 안 온다).
-                    .focusable()
-                    .focused($listFocused)
-                    .focusEffectDisabled()
-                    .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-                        let mine = MyPRSection.shown(model.myOpenPRs, collapsed: myPRCollapsed, showsAll: model.myPRShowsAll)
-                        if let id = model.moveListCursor(by: press.key == .upArrow ? -1 : 1,
-                                                         extend: press.modifiers.contains(.shift), mine: mine,
-                                                         extra: showsExtraSearch ? model.extraSearchPRs : []) {
-                            // 앵커를 주지 않으면 보일 만큼만 움직인다 — 화면 안에서 옮길 땐 목록이 가만히 있다.
-                            proxy.scrollTo(id)
-                        }
-                        return .handled
                     }
                 }
             }
+            .modifier(TabSwitchCover())
         }
         .overlay {
             // 검색으로 아래 구역이 떠 있으면 위가 비어도 빈 화면을 덮지 않는다 — 위 구역 머리가 "… 에는 없음" 을 말한다.
-            if !model.showingMentions, model.visiblePRs.isEmpty, loadingSkeleton == nil, !showsExtraSearch {
+            // 탭을 눌러 두고 바꾸기 전이면 "여는 중" 덮개가 말한다. 목록이 비었을 때만 읽는다 — 행이 있을 때 이 본문이
+            // pendingListTab 을 읽으면 누를 때마다 행이 다 다시 돈다(AppModel+ListTab).
+            if !model.showingMentions, model.visiblePRs.isEmpty, model.pendingListTab == nil, loadingSkeleton == nil,
+               !showsExtraSearch {
                 emptyState
             }
         }
@@ -681,7 +688,7 @@ struct PRListView: View {
             Text(model.listScope.emptyDescription(receivedAny: true))
         } actions: {
             if let next = widerScope {
-                Button("\(next.label) 보기") { model.listScope = next }
+                Button("\(next.label) 보기") { model.switchListTab(to: .scope(next)) }
             }
         }
     }
@@ -694,7 +701,7 @@ struct PRListView: View {
             Text(model.listScope.emptyDescription(receivedAny: false))
         } actions: {
             if let next = widerScope {
-                Button("\(next.label) 보기") { model.listScope = next }
+                Button("\(next.label) 보기") { model.switchListTab(to: .scope(next)) }
             }
         }
     }
@@ -1982,23 +1989,26 @@ private struct ScopeTab: View {
     @State private var landingHit = false
     @State private var showsPlusOne = false
 
-    /// 멘션 기록을 보고 있으면 어느 PR 탭도 고른 것으로 그리지 않는다.
-    private var isSelected: Bool { model.listScope.kind == kind && !model.showingMentions }
+    /// 멘션 기록을 보고 있으면 어느 PR 탭도 고른 것으로 그리지 않는다. 눌러 두고 목록을 아직 안 바꿨으면 누른 탭이 먼저
+    /// 고른 모양이 된다(AppModel+ListTab).
+    private var isSelected: Bool {
+        if case .scope(let scope) = model.shownListTab { return scope.kind == kind }
+        return false
+    }
     /// 닿은 칩의 색 — 칩과 같다(Approved 배지 초록 · 그 밖은 탭 색).
     private var landingText: Color { kind == .myApprovals ? PostedStatusLabel.text : Color.accentColor }
     private var landingFill: Color { kind == .myApprovals ? PostedStatusLabel.fill : Color.accentColor }
-    /// 이 탭을 누르면 될 범위. 선택된 탭이면 지금 보고 있는 범위 그대로다.
+    /// 이 탭을 누르면 될 범위. 선택된 탭이면 지금 보고 있는(눌러 둔) 범위 그대로다.
     private var target: PRListScope {
-        isSelected ? model.listScope : model.scope(for: kind)
+        if case .scope(let scope) = model.shownListTab, scope.kind == kind { return scope }
+        return model.scope(for: kind)
     }
 
     var body: some View {
         HStack(spacing: 0) {
             Button {
                 // 멘션 기록을 보다가 누르면 그 탭의 PR 목록으로 돌아온다 — 이미 그 탭이었어도.
-                model.showingMentions = false
-                guard model.listScope != target else { return }
-                model.listScope = target
+                model.switchListTab(to: .scope(target))
             } label: {
                 // 승인 뒤 안 본 소식 수는 달지 않는다 — Approved 목록의 행 앞 점만 둔다(2026-11-03 사용자 결정).
                 Text(target.label)
@@ -2087,7 +2097,7 @@ private struct ScopeTab: View {
             ForEach(PRListWindow.allCases) { window in
                 Button {
                     showPeriods = false
-                    model.listScope = PRListScope(kind: kind, window: window)
+                    model.switchListTab(to: .scope(PRListScope(kind: kind, window: window)))
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark")
@@ -2117,6 +2127,40 @@ private struct ScopeTab: View {
         // 선택된 탭은 흰 글자라, popover 가 그것을 물려받으면 기간 이름이 안 보인다
         // (SplitActionButton.choiceList 와 같은 함정).
         .foregroundStyle(Color.primary)
+    }
+}
+
+/// 탭을 눌러 두고 목록을 아직 안 바꾼 동안 목록 칸을 흐리게 덮고 위에 "All PRs 7d 여는 중" 을 띄운다(AppModel+ListTab).
+///
+/// 목록을 바꾸는 동안(행을 다 다시 그리는 0.2~0.6초) 메인 스레드가 멈춰 있어 애니메이션은 돌지 않는다 — 누른 틀에 나간
+/// 모습이 그대로 멈춰 보인다. 그래서 흐림·덮개는 애니메이션 없이 그 틀에 다 그린다(서서히 흐려지게 하면 첫 틀이 거의
+/// 그대로라 멈춘 동안 아무 표시도 없다). 이 수식어만 `pendingListTab` 을 읽는다 — 덮는 내용(목록 행)은 다시 돌지 않는다.
+private struct TabSwitchCover: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        let pending = model.pendingListTab
+        content
+            .opacity(pending == nil ? 1 : 0.35)
+            .allowsHitTesting(pending == nil)
+            .overlay(alignment: .top) {
+                if let pending {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("\(pending.label) 여는 중")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                    .padding(.top, 48)
+                    .accessibilityElement(children: .combine)
+                }
+            }
     }
 }
 
