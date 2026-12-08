@@ -84,6 +84,8 @@ import PRayerCore
 ///   `PRAYER_DEBUG_SCOPE` 를 같이 주면 그 탭에서.
 /// - `PRAYER_DEBUG_PRESS_TAB=recentAll:6` — 켜고 그 초 뒤에 그 탭을 누른다(`open`·`myApprovals`·`recentAll`·`mentions`).
 ///   `PRAYER_DEBUG_TAB_HOLD=초` 를 같이 주면 누른 뒤 그만큼 목록을 안 바꿔 탭 색·"여는 중" 덮개를 찍을 수 있다.
+/// - `PRAYER_DEBUG_HANG_LOG=100` — 메인 스레드가 그 ms 넘게 막히면 로그에 "메인 멈춤 N ms" 를 남긴다(`MainHangLog`).
+///   목록을 받거나 바꾸는 동안 화면(오른쪽 상세 포함)이 얼마나 멈추는지 재는 용. `PRAYER_DEBUG_KEEP_LAYER=1` 과 같이 준다.
 /// - `PRAYER_DEBUG_STATUS_ICON=checking|ok|warning|error` — 툴바 "상태" 아이콘만 그 단계로 그린다(팝오버 내용은 실제 상태 그대로).
 ///
 /// `open --env PRAYER_DEBUG_SELECT_PR=o/r#1 <앱>`. 툴바 팝오버는 `PRAYER_DEBUG_OPEN_POPOVER`(ToolbarPopover), 목록 필터 창은 그 값을 `filter` 로(FilterButton, 켜고 6초 뒤).
@@ -97,6 +99,8 @@ enum DebugLaunch {
     static var scope: PRListScope? { value("PRAYER_DEBUG_SCOPE").flatMap(PRListScope.init(storageValue:)) }
     /// 탭을 누른 뒤 목록을 바꾸기까지 이만큼 기다린다(초) — 누른 틀의 탭 색·"여는 중" 덮개를 찍어 보려고.
     static var tabSwitchHold: Double? { value("PRAYER_DEBUG_TAB_HOLD").flatMap(Double.init) }
+    /// 메인 스레드가 이만큼(ms) 넘게 막히면 로그에 남긴다(`MainHangLog`).
+    static var hangLogThreshold: Double? { value("PRAYER_DEBUG_HANG_LOG").flatMap(Double.init) }
     /// 켜고 몇 초 뒤 그 탭을 누른다 — `recentAll` · `myApprovals` · `open` · `mentions`, 뒤에 `:초`(기본 6).
     static var pressTab: (tab: String, delay: Double)? {
         guard let raw = value("PRAYER_DEBUG_PRESS_TAB") else { return nil }
@@ -348,6 +352,11 @@ struct DebugLaunchModifier: ViewModifier {
                 }
             }
             #endif
+            #if DEBUG
+            if let threshold = DebugLaunch.hangLogThreshold {
+                MainHangLog.start(thresholdMS: threshold)
+            }
+            #endif
             if let press = DebugLaunch.pressTab {
                 // 아래 기다림들과 따로 돈다.
                 Task { @MainActor in
@@ -587,3 +596,31 @@ enum DebugKeyPress {
         }
     }
 }
+
+#if DEBUG
+/// 메인 스레드가 막힌 시간을 잰다(`PRAYER_DEBUG_HANG_LOG`). 10ms 마다 도는 타이머가 늦게 돈 만큼이 막힌 시간이다 —
+/// 그사이 메인은 화면을 그리지도, 클릭을 받지도 못한다.
+@MainActor
+enum MainHangLog {
+    private static var timer: Timer?
+    private static var lastTick = ProcessInfo.processInfo.systemUptime
+
+    static func start(thresholdMS: Double) {
+        guard timer == nil else { return }
+        lastTick = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 0.01, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let now = ProcessInfo.processInfo.systemUptime
+                let gap = (now - lastTick) * 1000
+                lastTick = now
+                if gap > thresholdMS {
+                    Log.info("메인 멈춤 \(Int(gap)) ms", "perf")
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        Log.info("메인 멈춤 기록 시작(\(Int(thresholdMS)) ms 넘는 것)", "perf")
+    }
+}
+#endif
