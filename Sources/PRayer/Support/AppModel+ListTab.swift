@@ -56,6 +56,8 @@ extension AppModel {
         }
     }
 
-    /// 누른 틀을 내보내고 교체를 시작하기까지.
-    private static var listTabSwitchDelay: Double { 0.03 }
+    /// 누른 틀을 내보내고 교체를 시작하기까지. 개발 빌드는 `PRAYER_DEBUG_TAB_HOLD=<초>` 로 늘려 덮개를 찍어 볼 수 있다.
+    private static var listTabSwitchDelay: Double {
+        DebugLaunch.tabSwitchHold ?? 0.03
+    }
 }

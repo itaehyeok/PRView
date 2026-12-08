@@ -82,6 +82,8 @@ import PRayerCore
 ///   `PRAYER_DEBUG_SCOPE=open:0|myApprovals:168|recentAll:720` 를 같이 주면 그 탭에서 친다(`PRListScope.storageValue` 꼴).
 /// - `PRAYER_DEBUG_ONLY_LABEL=라벨` — 행의 그 라벨을 누른 것처럼 그 라벨이 붙은 PR 만 보인다(목록 위 띠·고른 라벨 모양 확인).
 ///   `PRAYER_DEBUG_SCOPE` 를 같이 주면 그 탭에서.
+/// - `PRAYER_DEBUG_PRESS_TAB=recentAll:6` — 켜고 그 초 뒤에 그 탭을 누른다(`open`·`myApprovals`·`recentAll`·`mentions`).
+///   `PRAYER_DEBUG_TAB_HOLD=초` 를 같이 주면 누른 뒤 그만큼 목록을 안 바꿔 탭 색·"여는 중" 덮개를 찍을 수 있다.
 /// - `PRAYER_DEBUG_STATUS_ICON=checking|ok|warning|error` — 툴바 "상태" 아이콘만 그 단계로 그린다(팝오버 내용은 실제 상태 그대로).
 ///
 /// `open --env PRAYER_DEBUG_SELECT_PR=o/r#1 <앱>`. 툴바 팝오버는 `PRAYER_DEBUG_OPEN_POPOVER`(ToolbarPopover), 목록 필터 창은 그 값을 `filter` 로(FilterButton, 켜고 6초 뒤).
@@ -93,6 +95,14 @@ enum DebugLaunch {
     /// `PRAYER_DEBUG_WHO=mentions|replies` — 필터 창의 @me·Replies 만 보기.
     static var who: PRWhoFilter? { value("PRAYER_DEBUG_WHO").flatMap(PRWhoFilter.init(rawValue:)) }
     static var scope: PRListScope? { value("PRAYER_DEBUG_SCOPE").flatMap(PRListScope.init(storageValue:)) }
+    /// 탭을 누른 뒤 목록을 바꾸기까지 이만큼 기다린다(초) — 누른 틀의 탭 색·"여는 중" 덮개를 찍어 보려고.
+    static var tabSwitchHold: Double? { value("PRAYER_DEBUG_TAB_HOLD").flatMap(Double.init) }
+    /// 켜고 몇 초 뒤 그 탭을 누른다 — `recentAll` · `myApprovals` · `open` · `mentions`, 뒤에 `:초`(기본 6).
+    static var pressTab: (tab: String, delay: Double)? {
+        guard let raw = value("PRAYER_DEBUG_PRESS_TAB") else { return nil }
+        let parts = raw.split(separator: ":", maxSplits: 1).map(String.init)
+        return (parts[0], parts.count > 1 ? Double(parts[1]) ?? 6 : 6)
+    }
     static var expandAll: Bool { value("PRAYER_DEBUG_EXPAND_ALL") == "1" }
     static var statusIcon: ConnectionHealth? {
         value("PRAYER_DEBUG_STATUS_ICON").flatMap(ConnectionHealth.init(rawValue:))
@@ -338,6 +348,17 @@ struct DebugLaunchModifier: ViewModifier {
                 }
             }
             #endif
+            if let press = DebugLaunch.pressTab {
+                // 아래 기다림들과 따로 돈다.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(press.delay))
+                    if press.tab == "mentions" {
+                        model.switchListTab(to: .mentions)
+                    } else if let kind = PRListScopeKind(rawValue: press.tab) {
+                        model.switchListTab(to: .scope(model.scope(for: kind)))
+                    }
+                }
+            }
             guard DebugLaunch.selectPR != nil || DebugLaunch.settingsTab != nil || DebugLaunch.showAbout
                 || DebugLaunch.windowSize != nil || DebugLaunch.appearance != nil
                 || DebugLaunch.slackRequestCount != nil || DebugLaunch.slackMultiCount != nil
