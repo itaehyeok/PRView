@@ -446,15 +446,30 @@ struct PRListView: View {
     /// 뱃지·+/-·활동 아이콘 색이 전부 죽는다. 옅은 배경 + 왼쪽 막대로 바꾼다.
     private func rowBackground(_ pr: PullRequestInfo) -> some View {
         RoundedRectangle(cornerRadius: 6)
-            .fill(isMarked(pr)
-                  ? Color.accentColor.opacity(0.13)
-                  // 리뷰했지만 승인 전인 PR 은 옅게 칠해 눈에 띄게 둔다.
-                  : (pr.viewerReviewedWithoutApproval ? Color.orange.opacity(0.07) : Color.clear))
+            .fill(rowFill(pr))
             .overlay {
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(isMarked(pr) ? Color.accentColor.opacity(0.35) : .clear,
                             lineWidth: 1)
             }
+    }
+
+    /// 행 바탕 — 고른 행이 먼저, 그다음 나를 부른 PR, 그다음 리뷰했지만 승인 전인 PR.
+    private func rowFill(_ pr: PullRequestInfo) -> Color {
+        if isMarked(pr) {
+            return Color.accentColor.opacity(0.13)
+        }
+        // 나를 부른 PR 은 행 전체를 옅은 남색으로 칠한다 — 활동 줄 끝의 작은 @me 하나로는 목록을 훑을 때 놓쳤다
+        // (2026-12-08 사용자 결정, 시안 F). 범위는 활동 줄 @me·"@me" 보기와 같고(MyMentions.anywhere), 확인해도 남는다 —
+        // @me 처럼 "누가 나를 불렀나" 의 기록이다. 승인 전 PR 이기도 하면 바탕은 남색, 왼쪽 주황 막대가 그 표시를 맡는다.
+        if MyMentions.anywhere(in: pr, viewer: model.githubAccount?.login) {
+            return MentionStyle.row
+        }
+        // 리뷰했지만 승인 전인 PR 은 옅게 칠해 눈에 띄게 둔다.
+        if pr.viewerReviewedWithoutApproval {
+            return Color.orange.opacity(0.07)
+        }
+        return .clear
     }
 
     /// 목록을 무엇으로 채울지 고르는 탭.

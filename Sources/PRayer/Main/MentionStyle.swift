@@ -22,6 +22,9 @@ struct MentionLook: Equatable, Sendable {
     var chipCornerRadius: CGFloat = 3
     /// 끄면 칩 글자를 바탕색에서 끌어낸 색 대신 보통 글자색으로 쓴다.
     var tintedText = true
+    /// 나를 부른 PR 의 목록 행 바탕 진하기(라이트). 다크 모드는 형광펜처럼 1.65배. 리뷰했지만 승인 전인 행의 주황 바탕(7%)과
+    /// 같은 무게로 시작한다 — 고른 행(파랑 13%)보다는 옅어야 어느 행을 골랐는지가 먼저 읽힌다.
+    var rowOpacity = 0.07
 
     /// 남색 형광펜, 칩은 9pt 굵게 — 사용자가 조절 창에서 고른 값(2026-11-04). 시안에서는 보라(#7F77DD)로 정했다가 조절
     /// 창에서 한 단계 짙은 남색으로 바꿨다. 노랑은 찾아간 줄 깜빡임·따라가기 강조에 이미 쓰고, 파랑은 목록에서 고른 행
@@ -59,6 +62,12 @@ struct MentionLook: Equatable, Sendable {
 
     var chipText: Color { tintedText ? tint : .primary }
 
+    /// 나를 부른 PR 의 목록 행 바탕(PRListView.rowFill).
+    var row: Color {
+        Self.dynamic(light: base.withAlphaComponent(rowOpacity),
+                     dark: Self.shifted(base, saturation: 0.91, brightness: 1.05).withAlphaComponent(min(1, rowOpacity * 1.65)))
+    }
+
     /// 목록의 @me 로 찾아온 글에서 형광펜이 깜빡일 때의 바탕 — 평소(`fill`)보다 두 배 반 짙게.
     var flash: Color {
         Self.dynamic(light: base.withAlphaComponent(min(1, fillOpacity * 2.5)),
@@ -76,6 +85,7 @@ struct MentionLook: Equatable, Sendable {
         return "@me 칩: 글자 \(Self.number(chipFontSize))pt \(chipWeight.rawValue) · 좌우 여백 \(Self.number(chipHorizontalPadding))"
             + " · 위아래 바탕 \(Self.number(chipVerticalPadding)) · 모서리 \(Self.number(chipCornerRadius))"
             + " · 색 \(hex) · 바탕 진하기 \(Int((fillOpacity * 100).rounded()))%"
+            + " · 행 바탕 \(Int((rowOpacity * 100).rounded()))%"
             + (tintedText ? "" : " · 글자 보통색")
     }
 
@@ -112,6 +122,8 @@ enum MentionStyle {
     @MainActor static var flash: Color { look.flash }
     /// 목록 탭 "@me" 의 확인 안 한 수 배지.
     @MainActor static var badge: Color { look.badge }
+    /// 나를 부른 PR 의 목록 행 바탕.
+    @MainActor static var row: Color { look.row }
     static let label = "@me"
     /// 형광펜 상자의 좌우 여백·위아래 키움(글자 크기 대비). 인라인 코드 상자(0.3)보다 좁다 — 이름 하나에 붙는 표시라서.
     static let horizontalPadding: CGFloat = 0.18
