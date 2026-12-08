@@ -100,6 +100,7 @@ private struct MentionTunerView: View {
                     Toggle("글자도 그 색으로", isOn: $tuner.look.tintedText)
                 }
                 slider("바탕 진하기", value: opacityPercent, range: 5...60, step: 1, unit: "%")
+                slider("행 바탕", value: rowPercent, range: 0...20, step: 1, unit: "%")
             }
             group("보기") {
                 Picker("모드", selection: $appearance) {
@@ -218,6 +219,11 @@ private struct MentionTunerView: View {
     private var opacityPercent: Binding<CGFloat> {
         Binding(get: { CGFloat(tuner.look.fillOpacity * 100) },
                 set: { tuner.look.fillOpacity = Double($0) / 100 })
+    }
+
+    private var rowPercent: Binding<CGFloat> {
+        Binding(get: { CGFloat(tuner.look.rowOpacity * 100) },
+                set: { tuner.look.rowOpacity = Double($0) / 100 })
     }
 
     private var baseColor: Binding<Color> {
