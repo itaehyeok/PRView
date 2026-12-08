@@ -50,6 +50,9 @@ public enum PRFetchPlan {
     public static let fullSyncInterval: TimeInterval = 30 * 60
     /// 자세히 받을 때 한 요청에 담는 건수. 닫힘이 섞인 50건은 실행 예산을 넘긴 적이 있다(`PRListScope.pageSize`).
     public static let detailChunk = 25
+    /// 자세히 받기 묶음을 이만큼씩 동시에 보낸다. 25건 3묶음을 동시에 보내면 순서대로(≈19초)보다 ≈2배 빨리(8.9초)
+    /// 다 받았다(2026-11-05 실측, All PRs 30d). 하나씩 보내면 All PRs 7d 121건을 전부 다시 받는 데 ≈40초가 걸렸다.
+    public static let detailConcurrency = 3
 
     public static func needsFullSync(lastFullSync: Date?, now: Date) -> Bool {
         guard let lastFullSync else { return true }
