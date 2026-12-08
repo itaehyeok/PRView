@@ -335,6 +335,8 @@ public struct GitHubClient: Sendable {
 
     /// R4: 닫힌 PR 은 서버에서(`is:open`) 걸러 포인트와 전송량을 아낀다.
     /// 게이트웨이 오류(502·503·504)는 잠깐 뒤 사라지는 일이 많다. 백오프로 다시 물어본다.
+    /// 응답을 기다리다 끊긴 것(`read: operation timed out`)도 같다 — 자세히 받기를 여러 묶음 동시에 보낼 때 한 번
+    /// 났는데(2026-11-05 실측), 예전 목록은 "timeout" 만 보아 이 글을 못 잡았다.
     /// 그 밖의 오류(권한·rate limit·잘못된 쿼리)는 재시도해도 같으므로 그대로 던진다.
     func withGatewayRetry<T>(context: String,
                              delays: [Duration] = [.milliseconds(1500), .seconds(4)],
@@ -345,7 +347,7 @@ public struct GitHubClient: Sendable {
                 return try await operation()
             } catch {
                 let text = "\(error) \(error.localizedDescription)"
-                let transient = ["502", "503", "504", "timeout", "Bad Gateway"].contains { text.contains($0) }
+                let transient = ["502", "503", "504", "timeout", "timed out", "Bad Gateway"].contains { text.contains($0) }
                 guard transient, attempt < delays.count else { throw error }
                 Log.info("\(context) 일시 오류 — \(delays[attempt]) 뒤 재시도 (\(attempt + 1)/\(delays.count))", "github")
                 try await Task.sleep(for: delays[attempt])

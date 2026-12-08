@@ -161,6 +161,18 @@ final class GatewayRetryTests: XCTestCase {
         XCTAssertEqual(attempts, 3)
     }
 
+    func testRetriesReadTimedOut() async throws {
+        // 자세히 받기를 동시에 보낼 때 한 번 끊긴 글 그대로(2026-11-05 실측). "timeout" 과 철자가 달라 못 잡았다.
+        var attempts = 0
+        let value: Int = try await client.withGatewayRetry(context: "테스트",
+                                                           delays: [.milliseconds(1)]) {
+            attempts += 1
+            if attempts < 2 { throw GitHubError.cli("gh: Post \"https://api.github.com/graphql\": read tcp: read: operation timed out") }
+            return attempts
+        }
+        XCTAssertEqual(value, 2)
+    }
+
     func testGivesUpAfterAllDelays() async {
         var attempts = 0
         do {
