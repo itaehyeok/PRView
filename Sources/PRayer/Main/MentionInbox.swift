@@ -15,10 +15,11 @@ struct MentionsTab: View {
     var labelSize: CGFloat = 12
 
     var body: some View {
-        let isSelected = model.showingMentions
+        // 눌러 두고 목록을 아직 안 바꿨으면 누른 탭이 먼저 고른 모양이 된다(AppModel+ListTab).
+        let isSelected = model.shownListTab == .mentions
         let unread = model.unreadMentionCount
         return Button {
-            model.showingMentions = true
+            model.switchListTab(to: .mentions)
         } label: {
             HStack(spacing: compact ? 3 : 4) {
                 // 이름은 "@me" — 목록 행의 @me 칩·필터의 @me·개요의 "@me N ↓" 와 같은 말이다(2026-12-01 사용자 결정, 시안 C).

@@ -387,6 +387,8 @@ final class AppModel {
             if showingMentions, !oldValue { recordUsage(.mentionsOpen) }
         }
     }
+    /// 눌렀지만 아직 목록을 안 바꾼 탭(AppModel+ListTab `switchListTab`). 탭 줄과 목록 위 덮개만 읽는다.
+    var pendingListTab: ListTab?
     /// 통계를 열 때 고르고 있던 PR. 통계 버튼으로 닫으면 이 PR 로 돌아간다.
     @ObservationIgnored var prBeforeTeamStats: String?
     /// 통계 화면의 기간·받은 재료. 화면이 아니라 여기 둔다 — PR 을 보다 돌아올 때마다 다시 받지 않게.

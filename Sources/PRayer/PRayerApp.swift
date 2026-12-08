@@ -70,10 +70,8 @@ struct PRayerApp: App {
         // 목록이 접혀 있으면 펴 준다. 안 그러면 화면은 그대로인데 조회만 다시 돌아서
         // "눌렀는데 아무 일도 안 일어난" 것처럼 보인다(@AppStorage 가 이 값을 읽는다).
         UserDefaults.standard.set(true, forKey: "showPRList")
-        model.showingMentions = false
-        let target = model.scope(for: kind)
-        guard model.listScope != target else { return }
-        model.listScope = target
+        // 탭을 누른 것과 같이 탭 색부터 옮기고 목록은 다음 틀에 바꾼다(AppModel+ListTab).
+        model.switchListTab(to: .scope(model.scope(for: kind)))
     }
 
     var body: some Scene {
@@ -124,7 +122,7 @@ struct PRayerApp: App {
                 // 탭 줄 맨 뒤의 "@me"(나를 부른 글의 기록) — 화면 순서대로 4.
                 Button(MentionStyle.label) {
                     UserDefaults.standard.set(true, forKey: "showPRList")
-                    model.showingMentions = true
+                    model.switchListTab(to: .mentions)
                 }
                 .keyboardShortcut("4", modifiers: .command)
 
