@@ -469,6 +469,12 @@ final class AppModel {
     var commitDiffOrder: [String] = []
     @ObservationIgnored var commitExclusionMemo: [String: (patterns: [String], diff: ParsedDiff)] = [:]
     var loadingCommitDiffKeys: Set<String> = []
+    /// 대화 탭 커밋 줄을 펼쳐 받은 메시지 전체(AppModel+Commits). 커밋 oid → 메시지. oid 가 같으면 메시지도 같아 다시 받지 않는다.
+    var commitMessages: [String: String] = [:]
+    /// 커밋 메시지를 받는 중인 PR(`PullRequestInfo.id`).
+    var loadingCommitMessagePRs: Set<String> = []
+    /// PR(`PullRequestInfo.id`) → 커밋 메시지를 못 받은 까닭.
+    var commitMessageErrors: [String: String] = [:]
     var commitDiffErrors: [String: String] = [:]
     var listTruncated = false
     var pendingRefresh = false

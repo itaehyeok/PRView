@@ -759,6 +759,33 @@ index 0000000..d70fb58 100644
                              totalCount: commits.count)
     }
 
+    /// 대화 탭 커밋 줄을 펼쳤을 때의 메시지 전체. 본문이 있는 커밋과 없는 커밋을 섞어 둔다 — 펼쳤을 때 둘 다 보이게.
+    static func commitMessages(for pr: PullRequestInfo) -> [String: String] {
+        let bodies: [String: String] = [
+            "키보드 올라올 때 버튼 위치": """
+                What:
+                - 키보드가 올라오면 로그인 버튼을 safeAreaInset 으로 키보드 바로 위에 붙인다
+                - 작은 화면(SE)에서도 버튼이 가려지지 않는지 확인
+
+                Why:
+                - 키보드가 버튼을 덮어 비밀번호를 친 뒤 바로 누를 수 없었다
+                """,
+            "버튼 상태를 하나로 모음": "로딩·비활성·오류 세 상태를 LoginButtonState 하나로 모았다.",
+            "구분선 색 다크 모드 대응": """
+                다크 모드에서 구분선이 흰 줄처럼 보이던 것을 separator 색 토큰으로 바꿨다.
+
+                리뷰에서 짚어 준 설정 화면 구분선도 같이 고쳤다.
+                """,
+        ]
+        return pr.commits.reduce(into: [:]) { found, commit in
+            if let body = bodies[commit.messageHeadline] {
+                found[commit.oid] = "\(commit.messageHeadline)\n\n\(body)"
+            } else {
+                found[commit.oid] = commit.messageHeadline
+            }
+        }
+    }
+
     /// 커밋을 고른 뒤의 diff. 커밋마다 작은 조각을, 범위는 PR 전체 diff 를 돌려준다.
     static func commitDiff(for spec: CommitDiffSpec) -> String {
         guard case .commit(let oid) = spec else { return loginDiff }

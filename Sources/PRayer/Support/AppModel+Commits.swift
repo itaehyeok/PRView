@@ -102,3 +102,53 @@ extension AppModel {
         }
     }
 }
+
+// MARK: - 대화 탭 커밋 줄 펼치기 (TimelineRow)
+
+extension AppModel {
+    /// 받아 둔 커밋 메시지 전체. 아직 안 받았으면 nil.
+    func commitMessage(oid: String) -> String? {
+        commitMessages[oid]
+    }
+
+    func isLoadingCommitMessages(for pr: PullRequestInfo) -> Bool {
+        loadingCommitMessagePRs.contains(pr.id)
+    }
+
+    func commitMessageError(for pr: PullRequestInfo) -> String? {
+        commitMessageErrors[pr.id]
+    }
+
+    /// 대화 탭 커밋 줄을 펼칠 때 그 PR 커밋들의 메시지 전체를 한 번에 받는다. 줄마다 따로 받지 않는다 — 하나를 펼치면
+    /// 이웃 커밋도 곧 펼치는 일이 많고, 한 번에 받아도 값은 1점이다. 이미 다 받았으면(새 커밋이 없으면) 다시 받지 않는다.
+    func loadCommitMessages(for pr: PullRequestInfo) async {
+        guard pr.commits.contains(where: { commitMessages[$0.oid] == nil }),
+              !loadingCommitMessagePRs.contains(pr.id) else { return }
+        loadingCommitMessagePRs.insert(pr.id)
+        commitMessageErrors[pr.id] = nil
+        defer { loadingCommitMessagePRs.remove(pr.id) }
+        do {
+            let messages: [String: String]
+            if DemoMode.isOn {
+                #if DEBUG
+                messages = DemoData.commitMessages(for: pr)
+                #else
+                messages = [:]
+                #endif
+            } else {
+                messages = try await github.commitMessages(pr.repo, number: pr.number)
+            }
+            commitMessages.merge(messages) { _, new in new }
+            // 받은 쪽에 없는 커밋(30개 밖으로 밀려난 오래된 커밋 등)은 제목만이라도 보이게 제목을 메시지로 둔다 —
+            // 비워 두면 펼칠 때마다 다시 받으러 간다.
+            for commit in pr.commits where commitMessages[commit.oid] == nil {
+                commitMessages[commit.oid] = commit.messageHeadline
+            }
+        } catch is CancellationError {
+            Log.info("커밋 메시지 로딩 취소됨 \(pr.id)", "app")
+        } catch {
+            Log.error("커밋 메시지 로딩 실패 \(pr.id): \(error.localizedDescription)", "app")
+            commitMessageErrors[pr.id] = error.localizedDescription
+        }
+    }
+}

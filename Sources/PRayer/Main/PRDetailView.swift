@@ -353,7 +353,8 @@ struct OverviewTab: View {
             .task(id: pr.id) {
                 mentionCursor = -1
                 replyFocusID = nil
-                if DebugLaunch.expandAll { expanded = keys }
+                // 확인용으로 띄울 때는 커밋까지 다 펼친다(전체 펼치기 버튼과 달리).
+                if DebugLaunch.expandAll { expanded = keys.union(entries.filter(TimelineRow.isCollapsible).map(\.id)) }
             }
             // 목록의 답글 칩으로 열었다(AppModel.openReplies). 안 본 답글이 없으면(다 본 칩) 가장 최근 답글로.
             .onChange(of: model.replyJumpPRID, initial: true) { _, id in
@@ -457,9 +458,10 @@ struct OverviewTab: View {
         }
     }
 
-    /// 접고 펼 수 있는 칸 전부. 커밋·본문 없는 승인은 원래 한 줄이라 빠진다.
+    /// "전체 펼치기" 가 펼치는 칸. 본문 없는 승인은 원래 한 줄이라 빠지고, 커밋도 뺀다 — 커밋은 하나씩 펼친다.
+    /// 커밋이 30개인 PR 에서 커밋까지 다 펼치면 코멘트를 읽으려던 대화가 커밋 본문에 묻혔다.
     private func collapsibleKeys(_ entries: [PRTimelineEntry]) -> Set<String> {
-        var keys = Set(entries.filter(TimelineRow.isCollapsible).map(\.id))
+        var keys = Set(entries.filter(TimelineRow.expandsWithAll).map(\.id))
         if !pr.bodyText.isEmpty { keys.insert(Self.bodyKey) }
         return keys
     }
@@ -698,27 +700,36 @@ struct OverviewTab: View {
 /// 커밋·본문 없는 승인은 선 위 한 줄, 사람이 쓴 글(코멘트·코드 코멘트·본문 있는 리뷰)은 아바타를 선 위에 두고
 /// 글을 상자에 담는다. 코드 코멘트 상자는 맨 위에 파일 줄을 둬 어느 코드에 단 말인지 먼저 보이게 한다 —
 /// GitHub 리뷰 스레드와 같은 순서다. 펼치면 답글을 같은 상자 안에 쌓는다(시안 C4-5).
+/// 커밋은 접힌 동안 한 줄이고, 펼치면 코멘트 상자와 같은 틀에 메시지 전체를 담는다(시안 B1, `commitRow`).
 struct TimelineRow: View {
     @Environment(AppModel.self) private var model
     let entry: PRTimelineEntry
     let isHead: Bool
     let pr: PullRequestInfo
     let onJumpToDiff: (String) -> Void
-    /// 접고 펼 수 있는 줄의 펼침 상태. 커밋·본문 없는 승인은 원래 한 줄이라 쓰지 않는다.
+    /// 접고 펼 수 있는 줄의 펼침 상태. 본문 없는 승인은 원래 한 줄이라 쓰지 않는다.
     @Binding var isExpanded: Bool
     @State private var isRailHovering = false
     @State private var isBoxHovering = false
 
+    /// 펼쳐서 더 볼 것이 있는 줄. 커밋은 한 줄에 제목만 보이고 본문은 펼쳐야 받아 온다 — 본문이 없는 커밋도 제목이
+    /// 길면 잘리므로 커밋은 모두 펼칠 수 있다.
     static func isCollapsible(_ entry: PRTimelineEntry) -> Bool {
         switch entry {
-        case .commit: return false
+        case .commit: return true
         case .review(let review): return !review.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .comment, .thread: return true
         }
     }
 
-    /// 상자에 담는 줄 — 사람이 쓴 글이 있는 줄이다.
-    private var isBoxed: Bool { Self.isCollapsible(entry) }
+    /// 대화 머리의 "전체 펼치기" 가 펼치는 줄 — 커밋은 하나씩 펼친다(OverviewTab.collapsibleKeys).
+    static func expandsWithAll(_ entry: PRTimelineEntry) -> Bool {
+        if case .commit = entry { return false }
+        return isCollapsible(entry)
+    }
+
+    /// 상자에 담는 줄 — 사람이 쓴 글이 있는 줄이다. 커밋은 펼쳤을 때만 상자 모양이 된다(`commitRow`).
+    private var isBoxed: Bool { Self.expandsWithAll(entry) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -726,14 +737,21 @@ struct TimelineRow: View {
             Group {
                 if isBoxed {
                     box
+                } else if case .commit(let commit) = entry {
+                    commitRow(commit)
                 } else {
                     line
                         .frame(minHeight: 22)
                 }
             }
-            .padding(.bottom, isBoxed ? 12 : 8)
+            .padding(.bottom, isBoxed || isExpandedCommit ? 12 : 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var isExpandedCommit: Bool {
+        if case .commit = entry { return isExpanded }
+        return false
     }
 
     /// 왼쪽 표시와 세로선. 펼친 줄에서는 이 선을 눌러도 접힌다 — 선이 곧 펼친 내용의 높이라 긴 본문
@@ -741,7 +759,7 @@ struct TimelineRow: View {
     ///
     /// 펼침 상태에 따라 뷰를 갈아 끼우지 않고 누르기만 켜고 끈다 — 갈아 끼우면 접고 펼 때 얼굴이 깜빡였다.
     private var rail: some View {
-        let collapses = isBoxed && isExpanded
+        let collapses = Self.isCollapsible(entry) && isExpanded
         let lit = collapses && isRailHovering
         return VStack(spacing: 0) {
             marker
@@ -772,34 +790,136 @@ struct TimelineRow: View {
         }
     }
 
-    // MARK: 한 줄 (커밋 · 본문 없는 리뷰)
+    // MARK: 한 줄 (본문 없는 리뷰)
 
     @ViewBuilder
     private var line: some View {
         switch entry {
-        case .commit(let commit):
-            // 커밋은 한 줄로 둔다. 대화를 접어 두면 커밋이 목록 대부분을 차지하는데, 두 줄이면 코멘트가
-            // 화면 밖으로 밀린다(실측: 대화 38건 중 커밋 다수인 PR 에서 접어도 스크롤이 길었다).
-            HStack(spacing: 6) {
-                headerLabel(action: "커밋")
-                Text(commit.messageHeadline)
-                    .font(.callout)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if isHead { Tag(text: "head", color: .accentColor) }
-                Text(commit.abbreviatedOid)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
         case .review(let review):
             HStack(spacing: 6) {
                 headerLabel(action: reviewLabel(review.state), actionTint: tint)
                 Spacer(minLength: 0)
             }
-        case .comment, .thread:
+        case .comment, .thread, .commit:
             EmptyView()
+        }
+    }
+
+    // MARK: 커밋 (접으면 한 줄 · 펼치면 상자, 시안 B1)
+
+    /// 커밋 줄(시안 B1, 2026-12-11 사용자 결정). 접힌 동안은 예전처럼 한 줄이다 — 대화를 접어 두면 커밋이 목록 대부분을
+    /// 차지하는데, 두 줄이면 코멘트가 화면 밖으로 밀린다(실측: 대화 38건 중 커밋 다수인 PR 에서 접어도 스크롤이 길었다).
+    /// 펼치면 코멘트 상자와 같은 틀(옅은 머리 띠 · 16pt 여백 · 접기 띠)이 되고, 커밋다운 점은 셋만 둔다 — 얼굴 대신 화살표
+    /// 동그라미(marker), 머리 띠 오른쪽의 head·해시, 고정폭 본문.
+    ///
+    /// 한 줄과 상자를 갈아 끼우지 않고 같은 뷰의 테두리·바탕·여백만 바꾼다 — 갈아 끼우면 펼치는 동안 둘이 겹쳐 흐려졌다(`box`).
+    /// 접힌 동안은 줄 전체가 펼치는 버튼이다(코멘트 상자와 같다).
+    private func commitRow(_ commit: PRCommit) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            commitHeader(commit)
+                .padding(.horizontal, isExpanded ? 10 : 0)
+                .padding(.vertical, isExpanded ? 7 : 0)
+                .frame(minHeight: 22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(isExpanded ? 0.035 : 0))
+            if isExpanded {
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    commitMessage(commit)
+                    collapseFooter
+                }
+                .padding(16)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.overviewCardFill.opacity(isExpanded ? 1 : 0))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .stroke(Color(nsColor: .separatorColor).opacity(isExpanded ? 1 : 0), lineWidth: 0.8))
+        // 접힌 줄은 테두리가 없어 칠하는 자리를 글자보다 조금 넓힌다(CollapsibleBlock 과 같은 값).
+        .background {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.primary.opacity(!isExpanded && isBoxHovering ? 0.05 : 0))
+                .padding(EdgeInsets(top: -3, leading: -4, bottom: -3, trailing: -4))
+        }
+        .contentShape(Rectangle())
+        .onHover { isBoxHovering = $0 }
+        .gesture(TapGesture().onEnded { isExpanded = true }, including: isExpanded ? .subviews : .all)
+        .accessibilityAddTraits(isExpanded ? [] : .isButton)
+        .accessibilityHint(isExpanded ? "" : "누르면 커밋 메시지를 펼칩니다")
+        // 펼칠 때 그 PR 커밋들의 메시지 전체를 받는다(이미 받았으면 바로 끝난다).
+        .task(id: isExpanded) {
+            if isExpanded { await model.loadCommitMessages(for: pr) }
+        }
+    }
+
+    /// 누가·커밋·언제, 접힌 동안은 제목 한 줄, 오른쪽 끝에 head·해시. 펼치면 제목은 상자 속으로 옮겨 다 보인다.
+    private func commitHeader(_ commit: PRCommit) -> some View {
+        HStack(spacing: 6) {
+            CollapseHeader(isOpen: isExpanded, toggle: isExpanded ? { isExpanded = false } : nil) {
+                headerLabel(action: "커밋")
+                if !isExpanded {
+                    Text(commit.messageHeadline)
+                        .font(.callout)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            if isHead { Tag(text: "head", color: .accentColor) }
+            Text(commit.abbreviatedOid)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .help(commit.oid)
+        }
+    }
+
+    /// 펼친 커밋 상자의 속 — 제목 전체, 그 아래 본문. 본문은 커밋을 쓴 사람이 맞춘 줄(`What:`·`- …`)이 그대로 서게 고정폭으로 둔다.
+    @ViewBuilder
+    private func commitMessage(_ commit: PRCommit) -> some View {
+        let parts = model.commitMessage(oid: commit.oid).map(CommitMessage.split)
+        let title = parts.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? commit.messageHeadline
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(model.fonts.comment(weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+            if let parts {
+                if parts.body.isEmpty {
+                    Text("본문 없는 커밋입니다.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    Text(parts.body)
+                        .font(model.fonts.code(size: model.settings.commentFontSize - 1))
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+            } else if let error = model.commitMessageError(for: pr) {
+                HStack(spacing: 6) {
+                    Text("본문을 불러오지 못했습니다")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help(error)
+                    Button("다시 시도") {
+                        Task { await model.loadCommitMessages(for: pr) }
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                }
+            } else {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("본문 불러오는 중")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
