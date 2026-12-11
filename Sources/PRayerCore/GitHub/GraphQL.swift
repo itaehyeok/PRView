@@ -151,6 +151,19 @@ enum GraphQL {
     }
     """
 
+    /// 대화 탭 커밋 줄을 펼칠 때만 받는 커밋 메시지 전체. 범위는 `prFields` 의 커밋(최근 30개)과 같다 — 대화 탭에
+    /// 보이는 커밋이 그만큼이다. 목록 질의에 본문을 넣으면 PR 마다 커밋 30개의 본문이 실려 목록이 무거워진다
+    /// (실측: 커밋 하나의 본문이 450~660자) — 펼칠 때 PR 하나만 한 번 받는다.
+    static let commitMessages = """
+    query CommitMessages($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          commits(last: 30) { nodes { commit { oid message } } }
+        }
+      }
+    }
+    """
+
     /// 커밋 탭 — PR 브랜치의 커밋과 부모. 최신 쪽부터 뒤로 받는다(`last`·`before`) — 앞으로 받으면(`first`) 커밋이 많은
     /// PR 에서 오래된 것만 오고 head 쪽이 빠진다(실측: 849개 PR 에서 앞 250개만).
     static let branchCommits = """
@@ -580,6 +593,23 @@ struct AttachmentHTMLData: Decodable {
         let threads = pr.reviewThreads?.nodes?.flatMap { $0.comments?.nodes ?? [] } ?? []
         let nodes = (pr.reviews?.nodes ?? []) + (pr.comments?.nodes ?? []) + threads
         return ([pr.bodyHTML] + nodes.map(\.bodyHTML)).compactMap { $0 }
+    }
+}
+
+struct CommitMessagesData: Decodable {
+    struct Commit: Decodable { let oid: String?; let message: String? }
+    struct Node: Decodable { let commit: Commit? }
+    struct Commits: Decodable { let nodes: [Node]? }
+    struct PR: Decodable { let commits: Commits? }
+    struct Repository: Decodable { let pullRequest: PR? }
+    let repository: Repository?
+
+    /// 커밋 oid → 메시지 전체.
+    var messages: [String: String] {
+        (repository?.pullRequest?.commits?.nodes ?? []).reduce(into: [:]) { found, node in
+            guard let oid = node.commit?.oid, let message = node.commit?.message else { return }
+            found[oid] = message
+        }
     }
 }
 

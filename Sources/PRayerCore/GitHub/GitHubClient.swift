@@ -719,6 +719,16 @@ public struct GitHubClient: Sendable {
         }
     }
 
+    /// 대화 탭 커밋 줄의 메시지 전체(커밋 oid → 메시지). 목록에는 제목만 오므로 줄을 펼칠 때 PR 단위로 받는다.
+    public func commitMessages(_ repo: RepoID, number: Int) async throws -> [String: String] {
+        let data = try await graphQL(GraphQL.commitMessages,
+                                     variables: ["owner": .string(repo.owner),
+                                                 "name": .string(repo.name),
+                                                 "number": .int(number)],
+                                     as: CommitMessagesData.self)
+        return data.messages
+    }
+
     /// 게시 직전 확인용 경량 조회.
     public func headState(_ repo: RepoID, number: Int) async throws -> (sha: String, state: String, mergeable: MergeableState) {
         let data = try await graphQL(GraphQL.headState,
