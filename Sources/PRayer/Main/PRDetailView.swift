@@ -1636,15 +1636,19 @@ struct ExplainBox: View {
                     Button {
                         isExpanded.toggle()
                     } label: {
-                        HStack(spacing: 4) {
+                        // 요점이 여러 줄이 되면 화살표·아이콘이 첫 줄에 서게 한다(가운데에 뜨지 않게).
+                        HStack(alignment: isExpanded ? .firstTextBaseline : .center, spacing: 4) {
                             Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                                 .font(.system(size: 9, weight: .semibold))
                             Image(systemName: explanation.isQuestion ? "questionmark.bubble" : "text.magnifyingglass")
                                 .font(.caption)
+                            // 접으면 한 줄로 줄이고, 펼친 동안에는 요점 전체를 보인다 — 펼쳐도 한 줄이라 긴 요점은 끝이 안 보였다.
                             Text(explanation.point)
                                 .font(.caption.weight(.medium))
-                                .lineLimit(1)
-                            Spacer()
+                                .lineLimit(isExpanded ? nil : 1)
+                                .fixedSize(horizontal: false, vertical: isExpanded)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
                         }
                         .contentShape(Rectangle())
                     }
