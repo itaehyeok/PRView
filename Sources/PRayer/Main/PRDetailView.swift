@@ -887,9 +887,12 @@ struct TimelineRow: View {
     }
 
     /// 파일 경로가 곧 그 코드로 가는 자리다 — 올리면 그 줄 근처 코드가 뜨고, 누르면 diff 로 간다.
+    /// 접힌 상자는 한 줄로 앞을 줄이고(파일 이름이 남게), 펼치면 줄을 바꿔 경로 전체를 보인다 — 펼쳤는데도 잘려 있으면
+    /// 어느 폴더의 파일인지 알 길이 툴팁뿐이었다.
     @ViewBuilder
     private func fileBarPath(_ thread: PRReviewThread) -> some View {
         let path = thread.path ?? ""
+        let lineLimit = isExpanded ? nil : 1
         let text = Text("\(path)\(thread.line.map { ":\($0)" } ?? "")")
             .font(.caption.monospaced())
         if !path.isEmpty, model.parsedDiff(for: pr)?.files.contains(where: { $0.path == path }) == true {
@@ -898,13 +901,15 @@ struct TimelineRow: View {
                 text
                     .underline(isHovering)
                     .foregroundStyle(isHovering ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                    .lineLimit(1)
+                    .lineLimit(lineLimit)
                     .truncationMode(.head)
+                    .fixedSize(horizontal: false, vertical: isExpanded)
             }
         } else {
             text
-                .lineLimit(1)
+                .lineLimit(lineLimit)
                 .truncationMode(.head)
+                .fixedSize(horizontal: false, vertical: isExpanded)
                 .help(path)
         }
     }
