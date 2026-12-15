@@ -237,6 +237,32 @@ final class PRTimelineTests: XCTestCase {
         XCTAssertEqual(entries.first?.id, "commit:c1")
     }
 
+    func testRebasedCommitsWithSameTimeKeepBranchOrder() {
+        // 리베이스로 두 커밋의 committedDate 가 같은 초가 됐다. 해시 글자순("8c…" < "e0…")이 아니라
+        // GitHub 이 준 브랜치 순서대로 서야 head(마지막 커밋)가 맨 아래에 온다.
+        let rebasedAt = base.addingTimeInterval(600)
+        let commits = [PRCommit(oid: "24a0", abbreviatedOid: "24a0", messageHeadline: "첫 커밋",
+                                committedDate: base, author: "liam"),
+                       PRCommit(oid: "e0e0", abbreviatedOid: "e0e0", messageHeadline: "둘째 커밋",
+                                committedDate: rebasedAt, author: "liam"),
+                       PRCommit(oid: "8c8c", abbreviatedOid: "8c8c", messageHeadline: "셋째 커밋(head)",
+                                committedDate: rebasedAt, author: "liam")]
+        let entries = PRTimelineBuilder.build(from: pr(commits: commits))
+        XCTAssertEqual(entries.map(\.id), ["commit:24a0", "commit:e0e0", "commit:8c8c"])
+    }
+
+    func testCommentAtSameTimeAsCommitsStaysBeforeThem() {
+        // 커밋끼리만 순서를 바꾼다 — 같은 시각의 다른 종류와는 예전처럼 id 앞머리로 갈린다.
+        let commits = [PRCommit(oid: "e0e0", abbreviatedOid: "e0e0", messageHeadline: "a",
+                                committedDate: base, author: "liam"),
+                       PRCommit(oid: "8c8c", abbreviatedOid: "8c8c", messageHeadline: "b",
+                                committedDate: base, author: "liam")]
+        let info = pr(comments: [PRIssueComment(author: "claude", body: "요약", createdAt: base)], commits: commits)
+        XCTAssertEqual(PRTimelineBuilder.build(from: info).map(\.id).dropFirst(),
+                       ["commit:e0e0", "commit:8c8c"])
+        XCTAssertEqual(PRTimelineBuilder.build(from: info).first?.author, "claude")
+    }
+
     func testEmptyCommentedReviewIsFoldedIntoItsThread() {
         let info = pr(threads: [PRReviewThread(id: "t1", path: "A.swift", line: 3, isResolved: false,
                                                isOutdated: false,

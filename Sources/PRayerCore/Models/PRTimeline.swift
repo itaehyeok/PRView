@@ -76,8 +76,19 @@ public enum PRTimelineBuilder {
             entries.append(.commit(commit))
         }
 
-        return entries.sorted {
-            $0.at == $1.at ? $0.id < $1.id : $0.at < $1.at
+        // 시각이 같은 커밋끼리는 GitHub 이 준 순서(브랜치 순서, 오래된 → 새)를 따른다.
+        // 리베이스는 커밋 여러 개를 같은 1초에 다시 만들어 committedDate 가 같아지는데,
+        // 해시 글자순으로 세우면 head 커밋이 가운데에 끼었다(사용자 제보).
+        // 커밋과 다른 종류 사이는 그대로 id 앞머리("comment:" < "commit:" < "review:" …)로 갈린다.
+        let commitOrder = Dictionary(pr.commits.enumerated().map { ($0.element.oid, $0.offset) },
+                                     uniquingKeysWith: { first, _ in first })
+        return entries.sorted { lhs, rhs in
+            guard lhs.at == rhs.at else { return lhs.at < rhs.at }
+            if case .commit(let left) = lhs, case .commit(let right) = rhs,
+               let leftIndex = commitOrder[left.oid], let rightIndex = commitOrder[right.oid] {
+                return leftIndex < rightIndex
+            }
+            return lhs.id < rhs.id
         }
     }
 }
