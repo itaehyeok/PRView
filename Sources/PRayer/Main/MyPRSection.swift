@@ -56,6 +56,7 @@ struct MyPRSection: View {
                             model.clickMyPR(pr, in: shown)
                         }
                         .contextMenu { menu(for: pr) }
+                        .listCopyAnchor(model.listCopyNotice, for: pr.id)
                         .padding(.horizontal, 6)
                         .listRowTransition()
                         .id(pr.id)
@@ -96,6 +97,15 @@ struct MyPRSection: View {
             if let url = pr.htmlURL(host: model.settings.githubHost) { NSWorkspace.shared.open(url) }
         } label: {
             Label { Text(GitHubLink.title) } icon: { Image("GitHubMark") }
+        }
+
+        // 아래 리뷰 목록 메뉴와 같은 두 줄(PRListView.copyItems). 같이 고른 것 안이면 고른 것 전부를 한 줄에 하나씩.
+        let count = targets.count > 1 ? " (\(targets.count)개)" : ""
+        Button { model.copyFromList(.title, prs: targets, anchor: pr) } label: {
+            Label("제목 복사\(count)", systemImage: "doc.on.doc")
+        }
+        Button { model.copyFromList(.link, prs: targets, anchor: pr) } label: {
+            Label("링크 복사\(count)", systemImage: "link")
         }
     }
 

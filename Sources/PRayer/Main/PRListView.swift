@@ -98,6 +98,8 @@ struct PRListView: View {
                                             model.clickListPR(pr)
                                         }
                                         .contextMenu { menu(for: pr) }
+                                        // 우클릭으로 복사하면 이 행 바로 아래에 토스트가 뜬다(AppModel+ListCopy·listCopyToastLayer).
+                                        .listCopyAnchor(model.listCopyNotice, for: pr.id)
                                         .padding(.horizontal, 6)
                                         .listRowTransition()
                                         .id(pr.id)
@@ -124,6 +126,8 @@ struct PRListView: View {
                                     extraSearchSection
                                 }
                             }
+                            // 우클릭 복사 토스트 — 내 PR 줄·리뷰 목록·검색 아래 구역 어느 행이든 그 행 아래에.
+                            .listCopyToastLayer(model.listCopyNotice)
                             .padding(.vertical, 6)
                         }
                         // ↑↓ 로 PR 을 옮기고 ⇧ 로 같이 고른다 — 클릭과 같은 규칙(RowSelection). 리뷰 대기를 차례로 훑을 때
@@ -160,6 +164,7 @@ struct PRListView: View {
         .overlayPreferenceValue(ApprovalFlightAnchorsKey.self) { anchors in
             ApprovalFlightLayer(anchors: anchors)
         }
+        .task { await showDebugListCopy() }
         .background {
             // ⌘F 로 검색칸에 간다. 메뉴 편집 › 찾기 의 ⌘F 는 글 칸에 있을 때만 켜지고, 꺼진 메뉴는 키를 가져가지
             // 않아서 겹치지 않는다(리뷰 본문을 고치는 중이면 그 글 안 찾기가 그대로 뜬다).
@@ -173,6 +178,28 @@ struct PRListView: View {
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
+    }
+
+    /// 화면만 찍는 확인용(DEBUG, PRAYER_DEBUG_LIST_COPIED) — 고른 PR 행 아래에 복사 토스트를 띄워 둔다.
+    /// 목록이 다 그려진 뒤에 띄운다. 복사는 하지 않고 옅어지지도 않는다(showListCopyNotice).
+    private func showDebugListCopy() async {
+        guard let raw = DebugLaunch.listCopied else {
+            return
+        }
+        // 데모 목록·고른 PR 이 들어올 때까지 기다린다(길어야 몇 초).
+        var found: PullRequestInfo?
+        for _ in 0..<40 where found == nil {
+            try? await Task.sleep(for: .milliseconds(250))
+            if let id = model.selectedPRID {
+                found = (model.myOpenPRs + model.visiblePRs).first { $0.id == id }
+            }
+        }
+        guard let pr = found else {
+            return
+        }
+        let kind: PRCopy.Kind = raw == "link" ? .link : .title
+        model.showListCopyNotice(kind, lines: AppModel.listCopyLines(kind, prs: [pr], host: model.settings.githubHost),
+                                 anchor: pr, fades: false)
     }
 
     /// 보고 있는 PR 이거나 같이 고른 PR. 둘을 같은 모양으로 그린다 — "내가 올린 PR" 과 같다.
@@ -281,6 +308,20 @@ struct PRListView: View {
             // 메뉴는 뷰를 그리지 않고 이미지만 받는다 — 로고는 에셋 이미지를 바로 넣는다.
             Label { Text(GitHubLink.title) } icon: { Image("GitHubMark") }
         }
+
+        // 상세 제목 줄의 Copy 메뉴와 같은 글을 복사한다(PRCopy). 같이 고른 것 안이면 고른 것 전부를 한 줄에 하나씩.
+        copyItems(targets: targets, anchor: pr)
+    }
+
+    @ViewBuilder
+    private func copyItems(targets: [PullRequestInfo], anchor: PullRequestInfo) -> some View {
+        let count = targets.count > 1 ? " (\(targets.count)개)" : ""
+        Button { model.copyFromList(.title, prs: targets, anchor: anchor) } label: {
+            Label("제목 복사\(count)", systemImage: "doc.on.doc")
+        }
+        Button { model.copyFromList(.link, prs: targets, anchor: anchor) } label: {
+            Label("링크 복사\(count)", systemImage: "link")
+        }
     }
 
     /// 목록이 비어 있는 채로 이 탭의 결과를 받는 중이면 행이 들어올 자리에 빈 행을 깐다(nil 이면 안 깐다). 값은
@@ -385,6 +426,7 @@ struct PRListView: View {
                     model.clickExtraSearchPR(pr)
                 }
                 .contextMenu { menu(for: pr) }
+                .listCopyAnchor(model.listCopyNotice, for: pr.id)
                 .padding(.horizontal, 6)
                 .id(pr.id)
         }

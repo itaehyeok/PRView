@@ -414,6 +414,10 @@ final class AppModel {
     var myPRShowsAll = false
     /// 리뷰 목록에서 ⌘·⇧ 클릭으로 같이 고른 PR. 우클릭 "리뷰 N개" 가 한꺼번에 건다(AppModel+BatchReview).
     var listSelection = RowSelection()
+    /// 목록 우클릭으로 방금 복사한 것 — 우클릭한 행 아래에 토스트로 띄운다(AppModel+ListCopy).
+    var listCopyNotice: ListCopyNotice?
+    @ObservationIgnored var listCopySerial = 0
+    @ObservationIgnored var listCopyReset: Task<Void, Never>?
     /// 여러 PR 에 한꺼번에 거는 리뷰. 값이 있으면 묶음 확인 창이 뜬다.
     var pendingBatchReview: PendingBatchReview?
     /// 슬랙 리뷰 요청 창. 값이 있으면 창이 뜬다(MainWindow).

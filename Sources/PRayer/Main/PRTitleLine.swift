@@ -40,10 +40,10 @@ struct PRTitleLine: View {
 
     /// 붙여 넣는 꼴. 대화·슬랙·커밋 메시지에 PR 을 손으로 적던 꼴 그대로다.
     /// `"#\(n)"` 을 문자열 보간으로 만든다 — `Text` 의 LocalizedStringKey 보간처럼 자릿수 구분자가 붙지 않는다.
-    static func copyText(for pr: PullRequestInfo) -> String { "#\(pr.number) \(pr.title)" }
+    static func copyText(for pr: PullRequestInfo) -> String { PRCopy.title(pr) }
 
     /// Copy 메뉴의 Link 줄이 복사하는 주소. 설정의 GitHub 호스트(엔터프라이즈 포함)를 따른다.
-    private var linkText: String? { pr.htmlURL(host: model.settings.githubHost)?.absoluteString }
+    private var linkText: String? { PRCopy.link(pr, host: model.settings.githubHost) }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -161,8 +161,7 @@ struct PRTitleLine: View {
         case .link: text = linkText
         }
         guard let text else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        PRCopy.write(text)
         model.recordUsage(target == .title ? .detailCopyTitle : .detailCopyLink)
         // 애니메이션 없이 바로 바꾼다 — 토스트는 뜨자마자 다 보이고, 옅어지는 것은 CopyToast 가 맡는다.
         copied = target
@@ -264,60 +263,5 @@ private struct TitleLineCopyMenu: View {
     /// 아이콘 · 글자 · 작은 펼침 화살표. 아이콘을 Text 에 넣어야 글자와 바닥선이 맞는다.
     private func face(symbol: String, text: String) -> some View {
         Text("\(Image(systemName: symbol)) \(Text(verbatim: text)) \(Text(Image(systemName: "chevron.down")).font(.system(size: 8, weight: .semibold)))")
-    }
-}
-
-/// 복사 토스트 한 장. 뜨자마자 다 보이고, 곧바로 `fadeSeconds` 에 걸쳐 옅어져 사라진다(2026-12-17 사용자 요청 —
-/// 다 보인 채 머물다 사라지는 것보다 "복사됐다" 만 알리고 바로 비켜 준다). 처음엔 천천히, 끝에 빨리 옅어져(easeIn)
-/// 뜬 직후에는 글을 읽을 수 있다.
-private struct CopyToast: View {
-    static let fadeSeconds: Double = 3
-
-    let headline: String
-    let text: String
-    let isLink: Bool
-    let fades: Bool
-    @State private var faded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Label(headline, systemImage: "checkmark.circle.fill")
-                .labelStyle(.titleAndIcon)
-                .font(.caption.weight(.medium))
-                // GitHub success 글자색과 같은 초록 — 시스템 초록은 밝은 바탕 위 글자로 대비가 모자라다.
-                .foregroundStyle(BranchTint.base)
-            Text(verbatim: text)
-                .font(isLink ? .callout.monospaced() : .callout)
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(CopyToastLook.fill, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CopyToastLook.border))
-        .opacity(faded ? 0 : 1)
-        // 뜬 다음에 옅어지기 시작한다 — 넣는 순간 함께 바꾸면 처음부터 투명한 채로 들어온다.
-        .onAppear {
-            guard fades else { return }
-            withAnimation(.easeIn(duration: Self.fadeSeconds)) { faded = true }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// 복사 토스트 색 — 옅은 초록 바탕 + 초록 테두리, 그림자 없음(2026-12-17 사용자 결정, 시안 B).
-/// 처음엔 창 아래 안내 토스트처럼 반투명 소재(.regularMaterial) + 진한 그림자였는데, 흰 화면 위에서 회색으로 비치고
-/// 둘레가 칙칙해 "너무 어둡다" 고 했다. 아래 브랜치 줄 글자가 비치지 않게 불투명하게 칠한다.
-/// Copy 칸의 "Copied" 와 같은 성공 색이라 무엇이 일어났는지 한눈에 읽힌다.
-private enum CopyToastLook {
-    static let fill = dynamic(light: NSColor(srgbRed: 0xEE / 255, green: 0xF7 / 255, blue: 0xF0 / 255, alpha: 1),
-                              dark: NSColor(srgbRed: 0x17 / 255, green: 0x30 / 255, blue: 0x1F / 255, alpha: 1))
-    static let border = dynamic(light: NSColor(srgbRed: 0xB9 / 255, green: 0xDF / 255, blue: 0xC3 / 255, alpha: 1),
-                                dark: NSColor(srgbRed: 0x2C / 255, green: 0x5A / 255, blue: 0x3A / 255, alpha: 1))
-
-    private static func dynamic(light: NSColor, dark: NSColor) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-        })
     }
 }
