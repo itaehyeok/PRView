@@ -54,6 +54,8 @@ import PRayerCore
 ///   가장 선명한(Retina) 화면 위쪽에 놓는다. README 캡처를 늘 같은 크기·같은 2배 픽셀로 찍으려고.
 /// - `PRAYER_DEBUG_APPEARANCE=light|dark` — 시스템 설정과 상관없이 그 모양으로 그린다.
 /// - `PRAYER_DEBUG_KEEP_LAYER=1` — 창을 다른 앱 창 뒤에 깔지 않는다(`BackgroundCopy`). 창이 보이는 채로 재는 성능 실측용.
+/// - `PRAYER_DEBUG_TITLE_COPIED=title|link` — 상세 제목 줄 Copy 메뉴에서 그것을 고른 뒤 모양("Copied" + 칸 아래 확인 줄)을
+///   켜 둔 채로 연다(2초 뒤에도 사라지지 않는다). 복사는 하지 않는다.
 ///
 /// - `PRAYER_DEBUG_MERGE=ready|confirm|merged|conflict|need1` — 머지 줄을 그 상태로 그린다(내 PR 이 막혀 있어도 모양을 보게).
 ///   confirm 은 ready 에 확인 대화상자를 띄운 것(켜고 2초 뒤). ready·confirm 은 Approve 기준을 지금 받은 수로 맞춰 "2/2" 처럼 그린다. **이 값이 있으면 "머지하기" 는 GitHub 을 부르지 않고**
@@ -170,6 +172,7 @@ enum DebugLaunch {
     static var settingsAtBottom: Bool { value("PRAYER_DEBUG_SETTINGS_BOTTOM") != nil }
     static var showUsageSent: Bool { value("PRAYER_DEBUG_USAGE_SENT") != nil }
     static var showAbout: Bool { value("PRAYER_DEBUG_ABOUT") != nil }
+    static var titleCopied: String? { value("PRAYER_DEBUG_TITLE_COPIED") }
     static var showReviewChoices: Bool { value("PRAYER_DEBUG_REVIEW_CHOICES") != nil }
     static var windowSize: CGSize? {
         guard let raw = value("PRAYER_DEBUG_WINDOW_SIZE") else { return nil }

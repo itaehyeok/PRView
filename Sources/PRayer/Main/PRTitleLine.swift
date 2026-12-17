@@ -17,8 +17,9 @@ import SwiftUI
 /// 오른쪽 끝 버튼 묶음(시안 C, 2026-12-17 사용자 결정) — 제목 옆 복사 아이콘 하나는 번호·제목만 복사해서, 링크를
 /// 붙여 넣으려면 GitHub 을 열어 주소를 따 와야 했다. 제목을 눌러 여는 길은 그대로 두고 GitHub 칸도 묶음에 둔다.
 /// 글자는 영어(목록 라벨과 같은 결정), 툴팁은 한국어다. 처음엔 GitHub · Title · Link 세 칸이었는데, 같은 날
-/// GitHub · Copy 두 칸으로 줄이고 Copy 를 누르면 Title·Link 를 고르는 메뉴가 뜨게 했다(사용자 요청). 메뉴 줄에
-/// 복사될 글을 같이 적어, 고르기 전에 무엇이 들어갈지 보인다.
+/// GitHub · Copy 두 칸으로 줄이고 Copy 를 누르면 Title·Link 를 고르는 메뉴가 뜨게 했다(사용자 요청).
+/// 메뉴 줄에 복사될 글을 통째로 적었더니 너무 길어서, 메뉴는 "Copy title"·"Copy link" 로 짧게 두고 무엇이 들어갔는지는
+/// 고른 뒤 칸 아래에 2초 동안 짧게 보인다(시안 C, 같은 날 사용자 결정).
 struct PRTitleLine: View {
     @Environment(AppModel.self) private var model
     let pr: PullRequestInfo
@@ -65,8 +66,14 @@ struct PRTitleLine: View {
             // 묶음은 줄이지 않는다 — 자리가 모자라면 제목이 두 줄로 내려간다.
             actionGroup
                 .fixedSize()
+                // 칸 바로 아래에 띄운다 — 자리를 차지하지 않아 아래 브랜치 줄이 밀리지 않는다.
+                .overlay(alignment: .bottomTrailing) { copyConfirmation }
         }
         // 복사함 표시가 남은 채 다른 PR 로 넘어가면 그 PR 도 복사한 것처럼 보인다.
+        .onAppear {
+            // 화면만 찍는 확인용(DEBUG) — 고른 뒤 모양을 2초 안에 찍을 수 없어서 켜 둔 채로 연다.
+            if let shown = DebugLaunch.titleCopied { copied = shown == "link" ? .link : .title }
+        }
         .onChange(of: pr.id) {
             copyReset?.cancel()
             copied = nil
@@ -99,13 +106,47 @@ struct PRTitleLine: View {
                 openOnGitHub()
                 model.recordUsage(.detailOpenGitHub)
             }
-            TitleLineCopyMenu(copied: copied != nil, titleText: Self.copyText(for: pr), linkText: linkText,
-                              copy: copy)
+            TitleLineCopyMenu(copied: copied != nil, hasLink: linkText != nil, copy: copy)
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay {
             RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+        }
+    }
+
+    /// 고른 뒤 칸 아래에 2초 동안 뜨는 확인 줄. 무엇이 들어갔는지 짧게 보인다(복사되는 글은 줄이지 않는다).
+    @ViewBuilder private var copyConfirmation: some View {
+        if let copied {
+            let text = confirmationText(for: copied)
+            Text(verbatim: text)
+                .font(.caption)
+                // GitHub success 글자색과 같은 초록 — 시스템 초록은 밝은 바탕 위 글자로 대비가 모자라다.
+                .foregroundStyle(BranchTint.base)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                .fixedSize()
+                // 높이 0 틀의 위에 붙여 아래로 넘치게 그린다 — 틀 바닥이 묶음 바닥에 맞으니 확인 줄은 묶음 바로 아래에 온다.
+                // (alignmentGuide 로 내리려던 것은 overlay 안 조건 뷰에서 먹지 않아 버튼 위에 겹쳤다 — 실측)
+                .frame(height: 0, alignment: .top)
+                .offset(y: 4)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityLabel("복사함: \(text)")
+        }
+    }
+
+    /// 확인 줄 글. 제목은 32자까지, 링크는 "호스트/…/pull/번호" 로 줄인다.
+    private func confirmationText(for target: CopyTarget) -> String {
+        switch target {
+        case .title:
+            let full = Self.copyText(for: pr)
+            return full.count > 32 ? String(full.prefix(32)) + "…" : full
+        case .link:
+            let host = linkText.flatMap { URL(string: $0)?.host } ?? "github.com"
+            return "\(host)/…/pull/\(pr.number)"
         }
     }
 
@@ -124,11 +165,11 @@ struct PRTitleLine: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         model.recordUsage(target == .title ? .detailCopyTitle : .detailCopyLink)
-        copied = target
+        withAnimation(.easeOut(duration: 0.15)) { copied = target }
         copyReset?.cancel()
         copyReset = Task {
             try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { copied = nil }
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { copied = nil } }
         }
     }
 }
@@ -160,32 +201,29 @@ private struct TitleLineAction: View {
     }
 }
 
-/// 머리 줄 버튼 묶음의 Copy 칸 — 누르면 Title(#번호 제목)·Link(PR 주소)를 고르는 메뉴가 뜬다.
-/// 메뉴 줄에 복사될 글을 같이 적는다. 고른 뒤 2초 동안 칸이 "Copied" 로 바뀐다.
+/// 머리 줄 버튼 묶음의 Copy 칸 — 누르면 "Copy title"(#번호 제목)·"Copy link"(PR 주소)를 고르는 메뉴가 뜬다.
+/// 고른 뒤 2초 동안 칸이 "Copied" 로 바뀐다(무엇이 들어갔는지는 PRTitleLine 이 칸 아래에 보인다).
 private struct TitleLineCopyMenu: View {
     let copied: Bool
-    let titleText: String
-    let linkText: String?
+    let hasLink: Bool
     let copy: (PRTitleLine.CopyTarget) -> Void
     @State private var hovering = false
 
-    /// 메뉴 줄에 보일 제목. 아주 긴 제목은 메뉴가 화면을 가로지르지 않게 줄인다 — 복사되는 글은 줄이지 않는다.
-    private var shortTitle: String {
-        titleText.count > 60 ? String(titleText.prefix(60)) + "…" : titleText
-    }
-
     var body: some View {
         Menu {
+            // 아이콘으로도 가른다 — 제목은 복사 아이콘, 링크는 사슬.
             Button {
                 copy(.title)
             } label: {
-                Text(verbatim: "Title — \(shortTitle)")
+                Label("Copy title", systemImage: "doc.on.doc")
+                    .labelStyle(.titleAndIcon)
             }
-            if let linkText {
+            if hasLink {
                 Button {
                     copy(.link)
                 } label: {
-                    Text(verbatim: "Link — \(linkText)")
+                    Label("Copy link", systemImage: "link")
+                        .labelStyle(.titleAndIcon)
                 }
             }
         } label: {
