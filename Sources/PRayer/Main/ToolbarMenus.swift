@@ -398,8 +398,11 @@ struct StatusToolbarMenu: View {
             }
         } else if refreshFailing {
             // 다음 폴링(2분)에 알아서 다시 받지만, 누른 사람은 지금 다시 받아 보고 싶다 — "다시 시도" 를 단다.
+            // 원인과 할 일을 먼저, gh 원문은 그 아래 줄에 — 배너에서 뺀 원문을 볼 자리가 여기다.
+            let failure = model.refreshFailure ?? .other
+            let original = model.githubError.map { "\n\($0)" } ?? ""
             result.append(Problem(id: "refresh",
-                                  message: "갱신 실패 \(model.consecutiveRefreshFailures)회 연속 — \(model.githubError ?? "원인 불명")",
+                                  message: "\(failure.headline) \(failure.advice)\(original)",
                                   fix: .retry))
         }
         return result

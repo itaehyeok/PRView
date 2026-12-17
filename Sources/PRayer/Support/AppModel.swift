@@ -208,6 +208,10 @@ final class AppModel {
     var githubError: String?
     /// 연속 갱신 실패 횟수. 한 번 흔들린 것으로 빨간 토스트를 띄우지 않는다.
     var consecutiveRefreshFailures = 0
+    /// 마지막 갱신 실패의 원인. 배너·빈 목록·상태 팝오버가 원문 대신 원인과 할 일을 적는다.
+    var refreshFailure: RefreshFailure?
+    /// 이번에 실패하기 시작한 시각(연속 실패의 첫 번째). 성공하면 비운다.
+    var refreshFailingSince: Date?
     /// 엔진·GitHub·(실패 중이면) 목록을 다시 보는 중(`recheckConnections`). 상태 팝오버가 문제 카드에 돌림표를 단다.
     var isRecheckingConnections = false
     var prs: [PullRequestInfo] = []
@@ -2334,6 +2338,8 @@ final class AppModel {
                 Task { [store] in await store.save(list: cached) }
             }
             consecutiveRefreshFailures = 0
+            refreshFailure = nil
+            refreshFailingSince = nil
             // 실패하던 동안 띄운 목록 실패 배너를 거둔다. 그 사이 다른 배너로 바뀌었으면 그것은 둔다.
             if banner?.clearsOnRefreshSuccess == true {
                 banner = nil
@@ -2369,13 +2375,21 @@ final class AppModel {
             // 이미 받아 둔 목록은 그대로 두므로 화면이 비지 않는다.
             consecutiveRefreshFailures += 1
             githubError = error.localizedDescription
+            let failure = RefreshFailure.classify(error)
+            refreshFailure = failure
+            if refreshFailingSince == nil {
+                refreshFailingSince = Date()
+            }
             Log.error("PR 조회 실패(\(consecutiveRefreshFailures)회 연속): \(error.localizedDescription)", "app",
                       // 한 번 흔들리는 것은 다음 폴링에서 회복된다. 배너를 띄우는 것과 같은 기준(2회 연속)에서만 센다.
                       problem: consecutiveRefreshFailures == 2 ? .refreshFailed : nil)
-            if consecutiveRefreshFailures >= 2 {
-                banner = Banner(kind: .error,
-                                message: "PR 목록을 갱신하지 못했습니다(\(consecutiveRefreshFailures)회 연속): \(error.localizedDescription)",
-                                clearsOnRefreshSuccess: true)
+            if consecutiveRefreshFailures >= 2, let since = refreshFailingSince {
+                // 횟수 대신 "언제부터" 를 적는다 — "17회 연속" 은 얼마나 오래인지 읽히지 않는다. 원문은 툴바 상태와 로그에 있다.
+                let message = failure.message(since: RefreshFailure.sinceText(since))
+                // 같은 글이면 다시 만들지 않는다. 새 배너(새 id)는 폴링마다 다시 떠오르는 것처럼 보인다.
+                if !(banner?.clearsOnRefreshSuccess == true && banner?.message == message) {
+                    banner = Banner(kind: .error, message: message, clearsOnRefreshSuccess: true)
+                }
             }
         }
     }

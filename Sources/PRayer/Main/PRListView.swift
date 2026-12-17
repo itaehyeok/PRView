@@ -711,12 +711,16 @@ struct PRListView: View {
         ContentUnavailableView {
             Label("PR 목록을 아직 받지 못했습니다", systemImage: "exclamationmark.triangle")
         } description: {
+            // 원문 대신 원인과 할 일을 적는다(`RefreshFailure`). 원문은 "로그 열기" 와 툴바 상태 팝오버에 있다.
+            let failure = model.refreshFailure ?? .other
             VStack(spacing: 4) {
-                Text("GitHub 호출이 \(model.consecutiveRefreshFailures)회 연속 실패했습니다 — \(model.githubError ?? "원인 불명")")
+                Text("\(failure.headline) \(failure.advice)")
                     .fixedSize(horizontal: false, vertical: true)
-                Text("잠시 뒤 자동으로 다시 시도합니다.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if let since = model.refreshFailingSince {
+                    Text("\(RefreshFailure.sinceText(since))부터 받지 못하고 있습니다.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         } actions: {
             HStack(spacing: 8) {
