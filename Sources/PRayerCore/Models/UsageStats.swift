@@ -66,6 +66,10 @@ public struct UsageStats: Codable, Sendable, Equatable {
         case detailCopyTitle = "detail.copyTitle"
         /// 상세 제목 줄의 Link 칸으로 PR 주소를 복사했다.
         case detailCopyLink = "detail.copyLink"
+        /// 목록 우클릭 "제목 복사" — 여럿을 같이 골라 복사해도 한 번으로 센다.
+        case listCopyTitle = "list.copyTitle"
+        /// 목록 우클릭 "링크 복사".
+        case listCopyLink = "list.copyLink"
     }
 
     /// 마지막으로 보낸 것. 설정의 "보낸 내용 보기" 가 본문을 글자 그대로 보인다.

@@ -15,6 +15,7 @@ extension AppModel {
         guard !lines.isEmpty else { return }
         // 여럿이면 한 줄에 하나씩 — 슬랙·메모에 붙여 넣으면 그대로 목록이 된다.
         PRCopy.write(lines.joined(separator: "\n"))
+        recordUsage(kind == .title ? .listCopyTitle : .listCopyLink)
         showListCopyNotice(kind, lines: lines, anchor: anchor, fades: true)
     }
 
