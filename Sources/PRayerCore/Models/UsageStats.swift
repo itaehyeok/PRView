@@ -56,6 +56,10 @@ public struct UsageStats: Codable, Sendable, Equatable {
         case mentionsMarkAll = "mentions.markAll"
         /// 모델 메뉴의 "Claude Code 업데이트…" 로 터미널 업데이트 창을 열었다(이 맥의 CLI 가 새 모델을 모를 때만 보인다).
         case cliUpdate = "model.cliUpdate"
+        /// 개요 탭에서 코드 코멘트 스레드에 답글을 보냈다(올라간 뒤에 센다).
+        case overviewReply = "overview.reply"
+        /// 개요 탭에서 리뷰 글·코멘트에 인용 답글을 보냈다(올라간 뒤에 센다).
+        case overviewQuoteReply = "overview.quoteReply"
     }
 
     /// 마지막으로 보낸 것. 설정의 "보낸 내용 보기" 가 본문을 글자 그대로 보인다.

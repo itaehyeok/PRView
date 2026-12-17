@@ -57,6 +57,7 @@ extension AppModel {
                     fresh.issueComments.append(comment)
                 }
             }
+            recordUsage(target.isThread ? .overviewReply : .overviewQuoteReply)
             Log.info("답글 보냄: \(pr.repo.full)#\(pr.number) \(target.isThread ? "스레드" : "인용 코멘트")", "github")
             replyDrafts[key] = nil
             if openReplyKey == key { openReplyKey = nil }
