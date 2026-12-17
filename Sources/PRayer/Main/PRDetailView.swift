@@ -239,7 +239,8 @@ struct PRDetailView: View {
                 // 판정(Blocker·Non-blocker·LGTM)은 여기 두지 않는다 — 코드 코멘트를 센 결과라 AI 리뷰 탭 코드 코멘트 칸
                 // 머리 줄로 옮겼다(2026-10-30 사용자 결정). 진행 상태·GitHub 리뷰 상태(Reviewing·Approved 등)만 남는다.
                 let badge = model.badge(for: pr)
-                if !badge.badge.isVerdict {
+                // 끝난 남의 PR 에 내가 한 일이 없으면 목록처럼 칩을 그리지 않는다(BadgeResult.showsChip).
+                if !badge.badge.isVerdict, badge.showsChip {
                     BadgeChip(result: badge)
                         .fixedSize()
                 }

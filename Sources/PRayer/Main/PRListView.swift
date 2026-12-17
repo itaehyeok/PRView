@@ -813,11 +813,14 @@ struct PRRow: View {
                         .frame(width: 7, height: 7)
                         .help("승인 뒤 아직 안 본 소식이 있습니다 — 열면 사라집니다")
                 }
-                BadgeChip(result: badge)
-                    // Approve 칩은 이 배지 자리에서 뜬다(ApprovalFlight). 날 차례인 행만 적는다.
-                    .anchorPreference(key: ApprovalFlightAnchorsKey.self, value: .bounds) { anchor in
-                        isFlightSource ? ApprovalFlightAnchors(sources: [pr.id: anchor]) : ApprovalFlightAnchors()
-                    }
+                // 끝난 남의 PR 에 내가 한 일이 없으면 칩을 그리지 않는다(BadgeResult.showsChip).
+                if badge.showsChip {
+                    BadgeChip(result: badge)
+                        // Approve 칩은 이 배지 자리에서 뜬다(ApprovalFlight). 날 차례인 행만 적는다.
+                        .anchorPreference(key: ApprovalFlightAnchorsKey.self, value: .bounds) { anchor in
+                            isFlightSource ? ApprovalFlightAnchors(sources: [pr.id: anchor]) : ApprovalFlightAnchors()
+                        }
+                }
                 // 자릿수 구분자가 붙지 않게 verbatim(PRDetailView 주석 참고). 접히지 않게 둔다 — 좁은 목록에서 마우스를
                 // 올린 행의 버튼에 밀려 `#298` / `3` 두 줄로 접히며 행 높이가 늘었다(사용자 지적, 2026-11-03).
                 Text(verbatim: "#\(pr.number)")

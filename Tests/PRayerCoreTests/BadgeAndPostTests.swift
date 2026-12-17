@@ -206,7 +206,24 @@ final class BadgeResolverTests: XCTestCase {
         }
         XCTAssertEqual(resolve(state: "OPEN").badge, .myPR)
         XCTAssertEqual(resolve(state: "MERGED").badge, .myPR)
+        XCTAssertTrue(resolve(state: "MERGED").showsChip)
         XCTAssertEqual(resolve(state: "OPEN", record: true).badge, .lgtm)
+    }
+
+    /// 끝난 남의 PR 에 내가 한 일이 없으면 칩을 그리지 않는다 — 행의 Merged·Closed 태그가 말한다.
+    /// 내가 리뷰를 냈으면 끝난 PR 이어도 그대로 보인다.
+    func testFinishedPRWithoutMyReviewHidesChip() {
+        for state in ["MERGED", "CLOSED"] {
+            let pr = Fixtures.pr(state: state, viewerHasReviewRequest: false)
+            let result = BadgeResolver.resolve(pr: pr, isRunning: false, record: nil, skipReason: nil)
+            XCTAssertEqual(result.badge, .notReviewed)
+            XCTAssertFalse(result.showsChip, state)
+        }
+        XCTAssertTrue(BadgeResolver.resolve(pr: Fixtures.pr(), isRunning: false, record: nil, skipReason: nil).showsChip)
+        let approved = Fixtures.pr(state: "MERGED", viewerHasReviewRequest: false, viewerLatestReviewState: "APPROVED")
+        let result = BadgeResolver.resolve(pr: approved, isRunning: false, record: nil, skipReason: nil)
+        XCTAssertEqual(result.badge, .approved)
+        XCTAssertTrue(result.showsChip)
     }
 
     /// GitHub 은 머지·닫힌 PR 의 mergeable 을 늘 UNKNOWN 으로 준다. "대기" 는 열린 PR 에만 붙는다.

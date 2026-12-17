@@ -6,8 +6,8 @@ import Foundation
 /// 한 칸에 두 축을 우겨넣으면 하나가 지워진다. "내가 승인했고 그 PR 은 머지됐다" 는
 /// 동시에 참이라, 배지가 Merged 를 말하는 순간 내가 뭘 했는지가 사라진다.
 ///
-/// 다만 내 PR 에 내가 한 일이 없으면 My PR 이라고 말한다(`BadgeResolver.resolve` 끝). GitHub 이 자기 PR 리뷰를 막아서
-/// 늘 Not reviewed 였고, 할 일이 남은 것처럼 읽혔다(사용자 지적, 2026-12-17).
+/// 다만 내가 한 일이 없을 때는 PR 을 본다(`BadgeResolver.resolve` 끝). 내 PR 은 GitHub 이 스스로 리뷰하지 못하게 해서
+/// 늘 Not reviewed 였고, 끝난 PR 은 할 일이 없는데도 Not reviewed 라 "아직 안 한 일" 처럼 읽혔다(사용자 지적, 2026-12-17).
 ///
 /// 이름을 영어로 두는 기준: **GitHub 이 쓰는 말은 GitHub 말 그대로.**
 /// Approved·Changes requested·Commented·Dismissed 는 매일 github.com 에서 보는 단어라 배울 것이 없다.
@@ -209,13 +209,17 @@ public struct BadgeResult: Sendable, Equatable {
     public var followUp: PRBadgeFollowUp?
     /// 안 올린 초안의 지적 수(Blocker·Non-blocker 일 때만).
     public var findings: FindingCounts?
+    /// 칩을 그리는가. 남의 PR 이 머지·닫혔는데 내가 한 일이 없으면 그리지 않는다 — 할 일이 없는데 Not reviewed 가
+    /// 붙어 있으면 놓친 일처럼 읽혔다. 그 PR 이 어떻게 됐는지는 행의 Merged·Closed 태그가 말한다.
+    public var showsChip: Bool
 
     public init(badge: PRBadge, overlays: [PRBadgeOverlay] = [], followUp: PRBadgeFollowUp? = nil,
-                findings: FindingCounts? = nil) {
+                findings: FindingCounts? = nil, showsChip: Bool = true) {
         self.badge = badge
         self.overlays = overlays
         self.followUp = followUp
         self.findings = findings
+        self.showsChip = showsChip
     }
 
     /// 배지 글자. Blocker 는 필수 개수, Non-blocker 는 권장·참고 개수를 붙인다("Blocker 2").
@@ -331,7 +335,7 @@ public enum VerdictChip: Sendable, Equatable {
 }
 
 public enum BadgeResolver {
-    /// 우선순위: 리뷰중 › (이 앱으로 올린 리뷰 / 안 올린 초안) › 웹에서 낸 리뷰 › 내 PR › 미리뷰.
+    /// 우선순위: 리뷰중 › (이 앱으로 올린 리뷰 / 안 올린 초안) › 웹에서 낸 리뷰 › 내 PR › 미리뷰(끝난 PR 이면 칩 없음).
     /// 낸 리뷰에는 그 뒤로 생긴 일(재요청·새 커밋)을 얹는다(`submitted`).
     ///
     /// 충돌(`mergeable == .conflicting`)은 여기서 판정하지 않는다. 그건 PR 의 상태이지
@@ -383,11 +387,11 @@ public enum BadgeResolver {
                              reRequested: pr.isReRequested(), dismissed: pr.viewerApprovalDismissed,
                              sinceApproval: sinceApproval, overlays: overlays)
         }
-        // 내가 한 일이 없다. 내 PR 은 리뷰할 수 없으니 그 사실을 말한다.
+        // 내가 한 일이 없다. 내 PR 은 리뷰할 수 없으니 그 사실을 말하고, 끝난 남의 PR 은 할 일이 없으니 칩을 그리지 않는다.
         if pr.viewerDidAuthor {
             return BadgeResult(badge: .myPR, overlays: overlays)
         }
-        return BadgeResult(badge: .notReviewed, overlays: overlays)
+        return BadgeResult(badge: .notReviewed, overlays: overlays, showsChip: pr.isOpen)
     }
 
     /// 승인한 뒤 코멘트만 달았으면 내 리뷰 상태는 여전히 승인이다(`viewerApprovalAlive`). 마지막 리뷰가 코멘트라고
