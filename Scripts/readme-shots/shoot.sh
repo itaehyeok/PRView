@@ -104,7 +104,8 @@ for row in "${SHOTS[@]}"; do
   envs=(--env PRAYER_DEMO=1 --env "PRAYER_DEBUG_WINDOW_SIZE=$SIZE" --env "PRAYER_DEBUG_APPEARANCE=$APPEARANCE"
         --env "PRAYER_DEBUG_SELECT_PR=$pr" --env "PRAYER_DEBUG_DETAIL_TAB=$tab")
   [ -n "$extra_env" ] && envs+=(--env "$extra_env")
-  open -n -g "${envs[@]}" "$APP"
+  # 창 복원을 끈다 — 사본이 지난번 창 상태를 되살리려다 창 없이 뜨는 일이 있었다(로그에 "PRayer 시작" 한 줄뿐).
+  open -n -g "${envs[@]}" "$APP" --args -ApplePersistenceIgnoreState YES
 
   # 창이 뜨기를(최대 30초), 그다음 원하는 크기가 되기를(뜬 지 1초 뒤 DebugLaunch 가 맞춘다, 최대 5초) 기다린다.
   win=0; w=0; h=0
