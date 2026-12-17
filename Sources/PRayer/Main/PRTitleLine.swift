@@ -25,9 +25,11 @@ struct PRTitleLine: View {
     @Environment(AppModel.self) private var model
     let pr: PullRequestInfo
     @State private var hovering = false
-    /// 방금 복사한 것. 3초 동안 Copy 칸이 "Copied" 로 바뀌고 버튼 아래에 토스트가 뜬다.
+    /// 방금 복사한 것. 3초 동안 Copy 칸이 "Copied" 로 바뀌고 버튼 아래에 토스트가 뜬다(곧바로 옅어지기 시작).
     @State private var copied: CopyTarget?
     @State private var copyReset: Task<Void, Never>?
+    /// 고른 횟수. 토스트를 고를 때마다 새로 만들어 처음부터 다시 옅어지게 한다.
+    @State private var copyCount = 0
     /// 제목 줄 폭. 토스트가 이보다 넓어져 왼쪽 목록 칸까지 덮지 않게 한다.
     @State private var lineWidth: CGFloat = 0
 
@@ -122,38 +124,28 @@ struct PRTitleLine: View {
         }
     }
 
-    /// 고른 뒤 버튼 바로 아래에 3초 동안 떠 있는 토스트. 무엇을 복사했는지 머리 줄로 말하고, 복사한 글을 **줄이지 않고**
-    /// 보인다 — 제목은 길면 여러 줄로, 링크는 코드 글꼴로(웬만하면 한 줄). 바탕은 옅은 초록·그림자 없음(CopyToastLook).
+    /// 고른 뒤 버튼 바로 아래에 뜨는 토스트. 무엇을 복사했는지 머리 줄로 말하고, 복사한 글을 **줄이지 않고** 보인다 —
+    /// 제목은 길면 여러 줄로, 링크는 코드 글꼴로(웬만하면 한 줄). 뜨자마자 다 보이고 곧바로 3초에 걸쳐 옅어진다(CopyToast).
     @ViewBuilder private var copyToast: some View {
         if let copied {
-            let text = (copied == .title ? Self.copyText(for: pr) : linkText) ?? ""
-            let headline = copied == .title ? "제목을 복사했어요" : "링크를 복사했어요"
-            VStack(alignment: .leading, spacing: 3) {
-                Label(headline, systemImage: "checkmark.circle.fill")
-                    .labelStyle(.titleAndIcon)
-                    .font(.caption.weight(.medium))
-                    // GitHub success 글자색과 같은 초록 — 시스템 초록은 밝은 바탕 위 글자로 대비가 모자라다.
-                    .foregroundStyle(BranchTint.base)
-                Text(verbatim: text)
-                    .font(copied == .link ? .callout.monospaced() : .callout)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(CopyToastLook.fill, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CopyToastLook.border))
-            .fixedSize(horizontal: false, vertical: true)
-            // overlay 는 묶음 크기(폭 150pt 남짓)를 내주니 토스트 폭을 따로 준다 — 짧은 글은 줄어들고 긴 글은 이 폭에서 줄을 바꾼다.
-            // 오른쪽 끝을 묶음 오른쪽 끝에 맞춘다.
-            .frame(width: min(Self.toastMaxWidth, max(lineWidth, 200)), alignment: .trailing)
-            // 높이 0 틀의 위에 붙여 아래로 넘치게 그린다 — 틀 바닥이 묶음 바닥에 맞으니 토스트는 묶음 바로 아래에 온다.
-            // (alignmentGuide 로 내리려던 것은 overlay 안 조건 뷰에서 먹지 않아 버튼 위에 겹쳤다 — 실측)
-            .frame(height: 0, alignment: .top)
-            .offset(y: 6)
-            .allowsHitTesting(false)
-            .transition(.opacity.combined(with: .offset(y: -4)))
-            .accessibilityElement(children: .combine)
+            CopyToast(headline: copied == .title ? "제목을 복사했어요" : "링크를 복사했어요",
+                      text: (copied == .title ? Self.copyText(for: pr) : linkText) ?? "",
+                      isLink: copied == .link,
+                      // 화면만 찍는 확인용(DEBUG)은 옅어지지 않게 둔다 — 찍을 때 이미 투명하면 모양을 볼 수 없다.
+                      fades: DebugLaunch.titleCopied == nil)
+                // 고를 때마다 새로 만든다 — 같은 토스트가 떠 있는 채로 다시 골라도 처음부터 다시 옅어진다.
+                .id(copyCount)
+                .fixedSize(horizontal: false, vertical: true)
+                // overlay 는 묶음 크기(폭 150pt 남짓)를 내주니 토스트 폭을 따로 준다 — 짧은 글은 줄어들고 긴 글은 이 폭에서 줄을 바꾼다.
+                // 오른쪽 끝을 묶음 오른쪽 끝에 맞춘다.
+                .frame(width: min(Self.toastMaxWidth, max(lineWidth, 200)), alignment: .trailing)
+                // 높이 0 틀의 위에 붙여 아래로 넘치게 그린다 — 틀 바닥이 묶음 바닥에 맞으니 토스트는 묶음 바로 아래에 온다.
+                // (alignmentGuide 로 내리려던 것은 overlay 안 조건 뷰에서 먹지 않아 버튼 위에 겹쳤다 — 실측)
+                .frame(height: 0, alignment: .top)
+                .offset(y: 6)
+                .allowsHitTesting(false)
+                // 들어올 때 따로 나타나는 움직임은 두지 않는다 — 뜨자마자 다 보인다.
+                .transition(.identity)
         }
     }
 
@@ -161,7 +153,7 @@ struct PRTitleLine: View {
         if let url = pr.htmlURL(host: model.settings.githubHost) { NSWorkspace.shared.open(url) }
     }
 
-    /// 눌렀다는 표시를 3초만 남긴다 — 토스트의 긴 제목·주소를 읽을 만큼. 복사는 되돌릴 일이 없어 확인 창을 띄우지 않는다.
+    /// 눌렀다는 표시를 3초만 남긴다 — 토스트가 옅어지는 시간과 같다. 복사는 되돌릴 일이 없어 확인 창을 띄우지 않는다.
     private func copy(_ target: CopyTarget) {
         let text: String?
         switch target {
@@ -172,11 +164,13 @@ struct PRTitleLine: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         model.recordUsage(target == .title ? .detailCopyTitle : .detailCopyLink)
-        withAnimation(.easeOut(duration: 0.15)) { copied = target }
+        // 애니메이션 없이 바로 바꾼다 — 토스트는 뜨자마자 다 보이고, 옅어지는 것은 CopyToast 가 맡는다.
+        copied = target
+        copyCount += 1
         copyReset?.cancel()
         copyReset = Task {
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { copied = nil } }
+            try? await Task.sleep(for: .seconds(CopyToast.fadeSeconds))
+            if !Task.isCancelled { copied = nil }
         }
     }
 }
@@ -236,8 +230,11 @@ private struct TitleLineCopyMenu: View {
         } label: {
             // 여백까지 라벨 안에 둔다 — 칸 어디를 눌러도 메뉴가 열린다(GitHub 칸과 같게).
             ZStack {
-                // 칸 폭을 "Copied" 에 맞춰 둔다 — 고른 뒤 글이 바뀔 때 묶음 폭이 바뀌면 왼쪽 GitHub 칸이 움직인다.
+                // 칸 크기를 두 모양 중 큰 쪽에 고정한다 — 폭은 "Copied" 가, 높이는 복사 아이콘(doc.on.doc)이 더 크다.
+                // 하나만 깔아 두면 고를 때 칸 높이가 2pt 줄어 제목 줄 아래(브랜치 줄·탭·내용)가 통째로 위아래로 움직였다(실측 4px).
                 face(symbol: "checkmark", text: "Copied")
+                    .hidden()
+                face(symbol: "doc.on.doc", text: "Copy")
                     .hidden()
                 face(symbol: copied ? "checkmark" : "doc.on.doc", text: copied ? "Copied" : "Copy")
                     .foregroundStyle(copied ? Color.green : (hovering ? Color.primary : Color.secondary))
@@ -267,6 +264,44 @@ private struct TitleLineCopyMenu: View {
     /// 아이콘 · 글자 · 작은 펼침 화살표. 아이콘을 Text 에 넣어야 글자와 바닥선이 맞는다.
     private func face(symbol: String, text: String) -> some View {
         Text("\(Image(systemName: symbol)) \(Text(verbatim: text)) \(Text(Image(systemName: "chevron.down")).font(.system(size: 8, weight: .semibold)))")
+    }
+}
+
+/// 복사 토스트 한 장. 뜨자마자 다 보이고, 곧바로 `fadeSeconds` 에 걸쳐 옅어져 사라진다(2026-12-17 사용자 요청 —
+/// 다 보인 채 머물다 사라지는 것보다 "복사됐다" 만 알리고 바로 비켜 준다). 처음엔 천천히, 끝에 빨리 옅어져(easeIn)
+/// 뜬 직후에는 글을 읽을 수 있다.
+private struct CopyToast: View {
+    static let fadeSeconds: Double = 3
+
+    let headline: String
+    let text: String
+    let isLink: Bool
+    let fades: Bool
+    @State private var faded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(headline, systemImage: "checkmark.circle.fill")
+                .labelStyle(.titleAndIcon)
+                .font(.caption.weight(.medium))
+                // GitHub success 글자색과 같은 초록 — 시스템 초록은 밝은 바탕 위 글자로 대비가 모자라다.
+                .foregroundStyle(BranchTint.base)
+            Text(verbatim: text)
+                .font(isLink ? .callout.monospaced() : .callout)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(CopyToastLook.fill, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CopyToastLook.border))
+        .opacity(faded ? 0 : 1)
+        // 뜬 다음에 옅어지기 시작한다 — 넣는 순간 함께 바꾸면 처음부터 투명한 채로 들어온다.
+        .onAppear {
+            guard fades else { return }
+            withAnimation(.easeIn(duration: Self.fadeSeconds)) { faded = true }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
