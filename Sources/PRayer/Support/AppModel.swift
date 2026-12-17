@@ -96,6 +96,9 @@ struct Banner: Identifiable {
     var clearsOnEngineLogin = false
     /// 무언가 끝나기를 기다리는 안내. 아이콘 대신 빙글이를 돌리고, 저절로 닫지 않는다.
     var inProgress = false
+    /// 목록을 받지 못해 띄운 안내인가. 다음 목록 받기가 성공하면 앱이 스스로 거둔다 —
+    /// 에러 배너는 저절로 닫히지 않아서, 두면 연결이 돌아온 뒤에도 몇 시간씩 실패가 이어지는 것처럼 보인다.
+    var clearsOnRefreshSuccess = false
     var action: (@MainActor () -> Void)?
 }
 
@@ -2331,6 +2334,10 @@ final class AppModel {
                 Task { [store] in await store.save(list: cached) }
             }
             consecutiveRefreshFailures = 0
+            // 실패하던 동안 띄운 목록 실패 배너를 거둔다. 그 사이 다른 배너로 바뀌었으면 그것은 둔다.
+            if banner?.clearsOnRefreshSuccess == true {
+                banner = nil
+            }
             // 목록을 받았으면 GitHub 은 닿는다. 네트워크가 끊긴 동안 계정 확인이 실패해 "미연결"(빨강)로 남아 있으면
             // 다시 확인한다 — 그대로 두면 목록은 도는데 툴바·설정은 계속 빨강이다.
             if githubAccount == nil {
@@ -2367,7 +2374,8 @@ final class AppModel {
                       problem: consecutiveRefreshFailures == 2 ? .refreshFailed : nil)
             if consecutiveRefreshFailures >= 2 {
                 banner = Banner(kind: .error,
-                                message: "PR 목록을 갱신하지 못했습니다(\(consecutiveRefreshFailures)회 연속): \(error.localizedDescription)")
+                                message: "PR 목록을 갱신하지 못했습니다(\(consecutiveRefreshFailures)회 연속): \(error.localizedDescription)",
+                                clearsOnRefreshSuccess: true)
             }
         }
     }
