@@ -196,6 +196,19 @@ final class BadgeResolverTests: XCTestCase {
         XCTAssertEqual(BadgeResolver.resolve(pr: Fixtures.pr(), isRunning: false, record: nil, skipReason: nil).badge, .notReviewed)
     }
 
+    /// 내 PR 에 내 리뷰 기록이 없으면 My PR — GitHub 은 자기 PR 리뷰를 막아서 Not reviewed 로 두면 늘 할 일처럼 보였다.
+    /// 열렸든 머지됐든 같다. AI 리뷰를 돌렸으면 그 결과가 칩 자리를 쓴다.
+    func testMyPRWithoutRecordShowsMyPR() {
+        func resolve(state: String, record: Bool = false) -> BadgeResult {
+            let pr = Fixtures.pr(state: state, viewerDidAuthor: true, viewerHasReviewRequest: false)
+            let draft = record ? Fixtures.record(pr: pr, output: Fixtures.output(verdict: .approve)) : nil
+            return BadgeResolver.resolve(pr: pr, isRunning: false, record: draft, skipReason: nil)
+        }
+        XCTAssertEqual(resolve(state: "OPEN").badge, .myPR)
+        XCTAssertEqual(resolve(state: "MERGED").badge, .myPR)
+        XCTAssertEqual(resolve(state: "OPEN", record: true).badge, .lgtm)
+    }
+
     /// GitHub 은 머지·닫힌 PR 의 mergeable 을 늘 UNKNOWN 으로 준다. "대기" 는 열린 PR 에만 붙는다.
     func testWaitingOverlayOnlyForOpenPR() {
         func overlays(_ state: String) -> [PRBadgeOverlay] {

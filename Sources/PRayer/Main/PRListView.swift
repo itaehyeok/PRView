@@ -783,7 +783,9 @@ struct PRRow: View {
         // 좁아서 시각을 뺀 행에도 띄운다. 잡 id 는 PR id 라 큐에 들어가기 전의 요청도 같은 id 로 취소한다.
         let rowAction: RowAction? = activeJob.map { .cancel(jobID: $0.id, isQueued: $0.state == .queued, deep: $0.deep) }
             ?? pending.map { .cancel(jobID: pr.id, isQueued: true, deep: $0.deep) }
-            ?? (badge.badge == .notReviewed && pr.isOpen ? .review : nil)
+            // 내 PR 도 AI 리뷰는 돌릴 수 있다 — My PR 칩이 Not reviewed 를 대신할 뿐이라 리뷰 버튼은 그대로 띄운다.
+            ?? ((badge.badge == .notReviewed || badge.badge == .myPR) && pr.isOpen ? .review : nil)
+        let tags = statusTags(badge: badge)
         // 작성자 아바타를 행의 첫 요소로 둔다 — 이름을 읽지 않아도 색과 머리글자로 잡히게.
         // 높이는 **상태 칩 줄 + 제목을 합친 덩어리의 가운데**에 맞춘다(사용자 결정, 2026-10-20).
         // 제목 첫 줄에만 맞췄을 때는 아바타가 제목 쪽에 붙어 칩 줄이 따로 떠 보였다.
@@ -853,11 +855,11 @@ struct PRRow: View {
                     .layoutValue(key: PRRowFactRoleKey.self, value: .who)
                 repoChip
                     .layoutValue(key: PRRowFactRoleKey.self, value: .chip)
-                ForEach(statusTags, id: \.text) { tag in
+                ForEach(tags, id: \.text) { tag in
                     Tag(text: tag.text, color: tag.color)
                         .layoutValue(key: PRRowFactRoleKey.self, value: .tag)
                 }
-                if !statusTags.isEmpty, !pr.labels.isEmpty {
+                if !tags.isEmpty, !pr.labels.isEmpty {
                     // 감싸기 배치에서는 레이아웃이 0×0 을 줘서 숨긴다. LabelSeparator 는 1×10 고정이라 틀로 감싸 잘라 낸다 —
                     // 최소값(0)을 같이 줘야 틀이 받은 0×0 으로 줄어든다(최대값만 주면 안쪽 1×10 을 따라가 그대로 그려졌다).
                     LabelSeparator()
@@ -977,7 +979,9 @@ struct PRRow: View {
     /// 배지의 "게시됨" 과 같은 사실을 두 번 적고 있었다.
     ///
     /// CI 실패 아이콘(✕)은 뺐다(사용자 결정) — 실패·취소는 상세의 개요 카드 CI 칸이 이름과 함께 말한다.
-    private var statusTags: [StatusTag] {
+    ///
+    /// "내 PR" 은 칩이 My PR 이면 빼고, 칩이 리뷰 결과(LGTM 등)를 말할 때만 남긴다 — 같은 말을 두 번 하지 않게.
+    private func statusTags(badge: BadgeResult) -> [StatusTag] {
         var tags: [StatusTag] = []
         if pr.isMerged {
             tags.append(StatusTag(text: "Merged", color: .purple))
@@ -991,7 +995,9 @@ struct PRRow: View {
             tags.append(StatusTag(text: "Draft", color: .secondary))
         }
         if pr.viewerDidAuthor {
-            tags.append(StatusTag(text: "내 PR", color: .secondary))
+            if badge.badge != .myPR {
+                tags.append(StatusTag(text: "내 PR", color: .secondary))
+            }
         } else if pr.viewerHasReviewRequest, pr.viewerRequestedAsCodeOwner != true, !pr.viewerHasSubmittedReview {
             // 남이 나에게 요청한 것 — 내가 한 일이 아니므로 배지가 아니라 여기다.
             // CODEOWNERS 가 자동으로 건 요청은 뺀다 — 팀 전원이 코드 소유자면 모든 행에 붙어 구분이 안 됐다.
@@ -1593,6 +1599,8 @@ struct BadgeChip: View {
         case .dismissed: return .secondary
         case .reRequested: return .blue
         case .notReviewed: return .secondary
+        // 개요 탭 작성자 칸의 "내가 올린 PR" 줄과 같은 색.
+        case .myPR: return .accentColor
         }
     }
 }

@@ -6,6 +6,9 @@ import Foundation
 /// 한 칸에 두 축을 우겨넣으면 하나가 지워진다. "내가 승인했고 그 PR 은 머지됐다" 는
 /// 동시에 참이라, 배지가 Merged 를 말하는 순간 내가 뭘 했는지가 사라진다.
 ///
+/// 다만 내 PR 에 내가 한 일이 없으면 My PR 이라고 말한다(`BadgeResolver.resolve` 끝). GitHub 이 자기 PR 리뷰를 막아서
+/// 늘 Not reviewed 였고, 할 일이 남은 것처럼 읽혔다(사용자 지적, 2026-12-17).
+///
 /// 이름을 영어로 두는 기준: **GitHub 이 쓰는 말은 GitHub 말 그대로.**
 /// Approved·Changes requested·Commented·Dismissed 는 매일 github.com 에서 보는 단어라 배울 것이 없다.
 public enum PRBadge: String, Sendable, CaseIterable {
@@ -29,6 +32,9 @@ public enum PRBadge: String, Sendable, CaseIterable {
     case reRequested
     /// 아직 아무것도 안 했다.
     case notReviewed
+    /// 내가 올린 PR 이고 내 리뷰 기록(AI 리뷰 포함)이 없다. GitHub 은 자기 PR 에 리뷰를 낼 수 없어서 Not reviewed 로 두면
+    /// 영영 할 일이 남은 것처럼 보였다(사용자 결정, 2026-12-17). 행 셋째 줄의 "내 PR" 태그가 이 칩으로 올라온 것이다.
+    case myPR
 
     public var label: String {
         switch self {
@@ -45,6 +51,7 @@ public enum PRBadge: String, Sendable, CaseIterable {
         case .dismissed: return "Dismissed"
         case .reRequested: return "Re-requested"
         case .notReviewed: return "Not reviewed"
+        case .myPR: return "My PR"
         }
     }
 
@@ -70,6 +77,8 @@ public enum PRBadge: String, Sendable, CaseIterable {
         case .dismissed: return "xmark.circle"
         case .reRequested: return "arrow.clockwise"
         case .notReviewed: return "sparkles"
+        // 개요 탭 작성자 칸의 "내가 올린 PR" 줄과 같은 아이콘.
+        case .myPR: return "person.crop.circle.fill"
         }
     }
 
@@ -322,7 +331,7 @@ public enum VerdictChip: Sendable, Equatable {
 }
 
 public enum BadgeResolver {
-    /// 우선순위: 리뷰중 › (이 앱으로 올린 리뷰 / 안 올린 초안) › 웹에서 낸 리뷰 › 미리뷰.
+    /// 우선순위: 리뷰중 › (이 앱으로 올린 리뷰 / 안 올린 초안) › 웹에서 낸 리뷰 › 내 PR › 미리뷰.
     /// 낸 리뷰에는 그 뒤로 생긴 일(재요청·새 커밋)을 얹는다(`submitted`).
     ///
     /// 충돌(`mergeable == .conflicting`)은 여기서 판정하지 않는다. 그건 PR 의 상태이지
@@ -373,6 +382,10 @@ public enum BadgeResolver {
                              reviewedCommit: standing?.commit ?? pr.viewerLatestReviewCommit,
                              reRequested: pr.isReRequested(), dismissed: pr.viewerApprovalDismissed,
                              sinceApproval: sinceApproval, overlays: overlays)
+        }
+        // 내가 한 일이 없다. 내 PR 은 리뷰할 수 없으니 그 사실을 말한다.
+        if pr.viewerDidAuthor {
+            return BadgeResult(badge: .myPR, overlays: overlays)
         }
         return BadgeResult(badge: .notReviewed, overlays: overlays)
     }
