@@ -50,13 +50,13 @@ struct DiffTab: View {
     static let defaultFileListFraction = 0.25
     /// 작은 창에서 비율만 따르면 파일 이름이 한두 글자만 남는다(실측: 상세 760pt 창에서 190pt).
     private static let minFileListWidth: CGFloat = 200
-    private static let maxFileListWidth: CGFloat = 340
-    /// 나란히 보기 두 열이 읽힐 만큼은 남긴다.
+    /// 나란히 보기 두 열이 읽힐 만큼은 남긴다. 파일 목록은 이것만 남기면 얼마든지 넓힌다 — 예전엔 340pt 에서 멈춰
+    /// 깊은 폴더의 긴 파일 이름이 앞이 잘린 채("…tent+Type.swift") 더 넓힐 수 없었다(사용자 요청, 2026-12-17).
     private static let minContentWidth: CGFloat = 420
 
     /// 이 폭의 diff 탭에서 파일 목록이 가질 수 있는 범위.
     private func fileListRange(in total: CGFloat) -> ClosedRange<CGFloat> {
-        let upper = min(Self.maxFileListWidth, total - Self.minContentWidth)
+        let upper = total - Self.minContentWidth
         return Self.minFileListWidth...max(Self.minFileListWidth, upper)
     }
 
