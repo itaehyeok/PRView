@@ -242,6 +242,14 @@ final class AppModel {
     var chatTasks: [String: Task<Void, Never>] = [:]
     /// 대화창에 쓰다 만 글. PR 을 옮겨 다녀와도 남게 모델에 둔다(상세 화면은 PR 마다 새로 만들어진다).
     var chatDrafts: [String: String] = [:]
+    /// 개요 탭 답글 칸에 쓰다 만 글(`replyKey`). 칸을 닫거나 PR 을 옮겨 다녀와도 남는다 — 앱을 끄면 사라진다.
+    var replyDrafts: [String: String] = [:]
+    /// 열려 있는 답글 칸(`replyKey`). 한 번에 하나만 연다 — 보내기(⌘↩)·취소(esc) 단축키가 칸끼리 겹치지 않게.
+    var openReplyKey: String?
+    /// 보내는 중인 답글 칸. 그동안 보내기 버튼을 막아 같은 글이 두 번 올라가지 않게 한다.
+    var sendingReplies: Set<String> = []
+    /// 보내지 못한 답글 칸 → 칸 아래에 적을 말(`ConversationReply.failureMessage`)과 원문.
+    var replyErrors: [String: (message: String, detail: String)] = [:]
     /// 최근 3건이 아니라 전체 내역을 펼쳐 둔 PR. 목록이 갱신돼도 유지되도록 모델이 들고 있는다.
     var fullActivityPRs: Set<String> = []
     /// 레포 고르기 목록 — 접근할 수 있는 레포 전부(`loadRepoOptions`), 최근 push 순.

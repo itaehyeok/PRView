@@ -73,6 +73,9 @@ import PRayerCore
 /// - `PRAYER_DEBUG_TEAM_STATS=week|month` — 상세 칸에 팀 통계를 그 기간으로 연다(툴바 "통계" 를 누른 것과 같다).
 ///   `PRAYER_DEBUG_TEAM_STATS_BACK=2` 를 같이 주면 두 기간 앞을 연다.
 /// - `PRAYER_DEBUG_EXPAND_ALL=1` — 개요 탭의 본문·대화를 다 펼친 채로 연다("전체 펼치기" 를 누른 것과 같다).
+/// - `PRAYER_DEBUG_OPEN_REPLY=thread|quote` — 개요 탭에서 처음 그려지는 코드 코멘트 스레드(thread) 또는 리뷰 글·코멘트(quote)의
+///   답글 칸을 열고 `PRAYER_DEBUG_REPLY_TEXT`(없으면 예시 글)를 넣어 둔다. 보내지 않는다. `PRAYER_DEBUG_EXPAND_ALL=1` 과 같이 준다.
+///   `PRAYER_DEBUG_REPLY_ERROR=1` 을 더하면 보내지 못했을 때 모양을 띄운다.
 /// - `PRAYER_DEBUG_HOVER_CODE=글자` — 코멘트 속 그 글자의 코드 링크에 마우스를 올린 것처럼 미리보기를 띄워 둔다.
 ///   스레드 파일 줄은 경로 전체를 준다.
 ///
@@ -108,6 +111,9 @@ enum DebugLaunch {
         return (parts[0], parts.count > 1 ? Double(parts[1]) ?? 6 : 6)
     }
     static var expandAll: Bool { value("PRAYER_DEBUG_EXPAND_ALL") == "1" }
+    static var openReply: String? { value("PRAYER_DEBUG_OPEN_REPLY") }
+    static var replyText: String? { value("PRAYER_DEBUG_REPLY_TEXT") }
+    static var replyError: Bool { value("PRAYER_DEBUG_REPLY_ERROR") == "1" }
     static var statusIcon: ConnectionHealth? {
         value("PRAYER_DEBUG_STATUS_ICON").flatMap(ConnectionHealth.init(rawValue:))
     }

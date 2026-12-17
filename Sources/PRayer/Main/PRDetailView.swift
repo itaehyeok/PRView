@@ -357,6 +357,17 @@ struct OverviewTab: View {
                 // 확인용으로 띄울 때는 커밋까지 다 펼친다(전체 펼치기 버튼과 달리).
                 if DebugLaunch.expandAll { expanded = keys.union(entries.filter(TimelineRow.isCollapsible).map(\.id)) }
             }
+            // 답글 칸을 열었다. 상자가 화면 아래 끝에 걸쳐 있으면 칸이 화면 밖에 열리므로, 다 보일 만큼만 내린다
+            // (anchor 없이 — 이미 보이면 움직이지 않는다). 칸이 그려진 다음 틱에 옮긴다.
+            .onChange(of: model.openReplyKey) { _, key in
+                guard let key, key.hasPrefix("\(pr.id)|") else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(60))
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo(ConversationReplyEditor.anchorID(key))
+                    }
+                }
+            }
             // 목록의 답글 칩으로 열었다(AppModel.openReplies). 안 본 답글이 없으면(다 본 칩) 가장 최근 답글로.
             .onChange(of: model.replyJumpPRID, initial: true) { _, id in
                 guard id == pr.id else { return }
@@ -1099,12 +1110,18 @@ struct TimelineRow: View {
     private var expandedBody: some View {
         switch entry {
         case .review(let review):
-            MarkdownText(text: review.body)
-                .padding(.top, 2)
+            // 리뷰 글에는 GitHub 답글 자리가 없어 인용 답글을 대화 끝에 단다(ConversationReply).
+            VStack(alignment: .leading, spacing: 6) {
+                MarkdownText(text: review.body)
+                ConversationReplyFooter(target: .quote(entryID: entry.id, author: review.author, body: review.body),
+                                        explain: nil, pr: pr)
+            }
+            .padding(.top, 2)
         case .comment(let comment):
             VStack(alignment: .leading, spacing: 6) {
                 MarkdownText(text: comment.body)
-                ExplainBox(target: ExplainTarget(comment: comment), pr: pr)
+                ConversationReplyFooter(target: .quote(entryID: entry.id, author: comment.author, body: comment.body),
+                                        explain: ExplainTarget(comment: comment), pr: pr)
             }
             .padding(.top, 2)
         case .thread(let thread, _):
@@ -2002,9 +2019,10 @@ struct ThreadCard: View {
                 .font(.caption)
                 .padding(.vertical, 6)
             }
-            if pr != nil {
+            if let pr {
                 Divider()
-                ExplainBox(target: ExplainTarget(thread: thread), pr: pr)
+                // "쉽게 설명 · 답글" 줄. 답글은 이 스레드에 그대로 붙는다(ConversationReply).
+                ConversationReplyFooter(target: .thread(id: thread.id), explain: ExplainTarget(thread: thread), pr: pr)
                     .padding(.vertical, 6)
             }
         }
