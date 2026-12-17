@@ -840,8 +840,12 @@ struct DiffFileView: View {
                 ImageDiffView(file: file, pr: pr)
             } else if file.isBinary {
                 ContentUnavailableView("바이너리 파일", systemImage: "doc.badge.gearshape")
-            } else if rows.isEmpty {
+            } else if loadedPath != file.path {
+                // 아직 이 파일의 줄을 만드는 중. "줄이 비었다" 로 판단하면 안 된다 — 바뀐 줄이 없는 파일은
+                // 다 만들어도 0줄이라 빙글이가 끝없이 돌았다(폴더만 옮긴 파일, 실측).
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if rows.isEmpty {
+                noLineChanges
             } else {
                 // 나란히 보기의 좌우 폭을 사용자가 정한다. 반반 고정이면 한쪽 줄이 길 때
                 // 그쪽이 잘려서, 읽으려는 줄을 끝까지 볼 방법이 없었다.
@@ -918,6 +922,28 @@ struct DiffFileView: View {
             loadedRows = built
             loadedPath = target.path
         }
+    }
+
+    /// 줄을 다 만들었는데 0줄인 파일 — 내용이 그대로인 이름 변경(폴더 옮김 포함)·빈 새 파일·빈 파일 삭제.
+    /// GitHub 도 이런 파일엔 diff 대신 한 줄 안내만 둔다.
+    private var noLineChanges: some View {
+        let moved = file.oldPath.map { $0 != file.path } ?? false
+        return ContentUnavailableView {
+            Label(moved ? "내용은 그대로입니다" : file.isNew || file.isDeleted ? "빈 파일입니다" : "바뀐 줄이 없습니다",
+                  systemImage: "doc.text")
+        } description: {
+            if moved, let old = file.oldPath {
+                Text("\(old) 에서 옮겼습니다.")
+            } else if file.isNew {
+                Text("내용 없이 새로 만든 파일입니다.")
+            } else if file.isDeleted {
+                Text("내용 없던 파일을 지웠습니다.")
+            } else {
+                Text("파일 내용은 그대로입니다.")
+            }
+        }
+        // 높이를 다 채워야 파일 머리 줄이 위에 붙는다. 안 채우면 머리 줄까지 가운데로 내려온다(실측).
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var header: some View {
