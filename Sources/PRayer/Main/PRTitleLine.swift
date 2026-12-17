@@ -94,8 +94,10 @@ struct PRTitleLine: View {
         HStack(spacing: 0) {
             TitleLineAction(symbol: "arrow.up.right.square", label: "GitHub",
                             help: "\(GitHubLink.title) — 이 PR 을 브라우저에서 엽니다",
-                            accessibilityName: GitHubLink.title,
-                            action: openOnGitHub)
+                            accessibilityName: GitHubLink.title) {
+                openOnGitHub()
+                model.recordUsage(.detailOpenGitHub)
+            }
             TitleLineAction(symbol: "doc.on.doc", label: "Title", copied: copied == .title, separated: true,
                             help: "번호와 제목 복사 — \(Self.copyText(for: pr))",
                             accessibilityName: "PR 번호와 제목 복사") { copy(.title) }
@@ -124,6 +126,7 @@ struct PRTitleLine: View {
         guard let text else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+        model.recordUsage(target == .title ? .detailCopyTitle : .detailCopyLink)
         copied = target
         copyReset?.cancel()
         copyReset = Task {

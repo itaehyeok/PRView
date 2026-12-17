@@ -60,6 +60,12 @@ public struct UsageStats: Codable, Sendable, Equatable {
         case overviewReply = "overview.reply"
         /// 개요 탭에서 리뷰 글·코멘트에 인용 답글을 보냈다(올라간 뒤에 센다).
         case overviewQuoteReply = "overview.quoteReply"
+        /// 상세 제목 줄 버튼 묶음의 GitHub 칸으로 PR 을 열었다. 제목·번호 칩을 눌러 연 것은 세지 않는다 — 새 버튼이 쓰이는지 본다.
+        case detailOpenGitHub = "detail.openGitHub"
+        /// 상세 제목 줄의 Title 칸으로 "#번호 제목" 을 복사했다.
+        case detailCopyTitle = "detail.copyTitle"
+        /// 상세 제목 줄의 Link 칸으로 PR 주소를 복사했다.
+        case detailCopyLink = "detail.copyLink"
     }
 
     /// 마지막으로 보낸 것. 설정의 "보낸 내용 보기" 가 본문을 글자 그대로 보인다.
