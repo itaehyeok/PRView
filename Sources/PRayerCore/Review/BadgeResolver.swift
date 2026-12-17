@@ -336,7 +336,9 @@ public enum BadgeResolver {
         var overlays: [PRBadgeOverlay] = []
         if let record, record.headSha != pr.headRefOid { overlays.append(.stale) }
         if case .tooLarge = skipReason { overlays.append(.tooBig) }
-        if pr.mergeable == .unknown { overlays.append(.waiting) }
+        // GitHub 은 머지·닫힌 PR 의 mergeable 을 늘 UNKNOWN 으로 준다 — 계산 중이 아니라 계산하지 않는 것이라,
+        // 열린 PR 에만 "대기" 를 붙인다. 예전에는 머지된 PR 마다 대기 표시가 붙었다.
+        if pr.mergeable == .unknown, pr.isOpen { overlays.append(.waiting) }
 
         if isRunning {
             return BadgeResult(badge: .reviewing, overlays: overlays)

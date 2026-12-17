@@ -196,6 +196,17 @@ final class BadgeResolverTests: XCTestCase {
         XCTAssertEqual(BadgeResolver.resolve(pr: Fixtures.pr(), isRunning: false, record: nil, skipReason: nil).badge, .notReviewed)
     }
 
+    /// GitHub 은 머지·닫힌 PR 의 mergeable 을 늘 UNKNOWN 으로 준다. "대기" 는 열린 PR 에만 붙는다.
+    func testWaitingOverlayOnlyForOpenPR() {
+        func overlays(_ state: String) -> [PRBadgeOverlay] {
+            let pr = Fixtures.pr(state: state, mergeable: .unknown)
+            return BadgeResolver.resolve(pr: pr, isRunning: false, record: nil, skipReason: nil).overlays
+        }
+        XCTAssertTrue(overlays("OPEN").contains(.waiting))
+        XCTAssertFalse(overlays("MERGED").contains(.waiting))
+        XCTAssertFalse(overlays("CLOSED").contains(.waiting))
+    }
+
     func testTooBigOverlay() {
         let result = BadgeResolver.resolve(pr: Fixtures.pr(), isRunning: false, record: nil,
                                            skipReason: .tooLarge(lines: 900, cap: 600))
