@@ -123,7 +123,7 @@ struct PRTitleLine: View {
     }
 
     /// 고른 뒤 버튼 바로 아래에 3초 동안 떠 있는 토스트. 무엇을 복사했는지 머리 줄로 말하고, 복사한 글을 **줄이지 않고**
-    /// 보인다 — 제목은 길면 여러 줄로, 링크는 코드 글꼴로(웬만하면 한 줄). 창 아래 안내 토스트(bannerToast)와 같은 바탕·그림자.
+    /// 보인다 — 제목은 길면 여러 줄로, 링크는 코드 글꼴로(웬만하면 한 줄). 바탕은 옅은 초록·그림자 없음(CopyToastLook).
     @ViewBuilder private var copyToast: some View {
         if let copied {
             let text = (copied == .title ? Self.copyText(for: pr) : linkText) ?? ""
@@ -141,9 +141,8 @@ struct PRTitleLine: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)))
-            .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+            .background(CopyToastLook.fill, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(CopyToastLook.border))
             .fixedSize(horizontal: false, vertical: true)
             // overlay 는 묶음 크기(폭 150pt 남짓)를 내주니 토스트 폭을 따로 준다 — 짧은 글은 줄어들고 긴 글은 이 폭에서 줄을 바꾼다.
             // 오른쪽 끝을 묶음 오른쪽 끝에 맞춘다.
@@ -268,5 +267,22 @@ private struct TitleLineCopyMenu: View {
     /// 아이콘 · 글자 · 작은 펼침 화살표. 아이콘을 Text 에 넣어야 글자와 바닥선이 맞는다.
     private func face(symbol: String, text: String) -> some View {
         Text("\(Image(systemName: symbol)) \(Text(verbatim: text)) \(Text(Image(systemName: "chevron.down")).font(.system(size: 8, weight: .semibold)))")
+    }
+}
+
+/// 복사 토스트 색 — 옅은 초록 바탕 + 초록 테두리, 그림자 없음(2026-12-17 사용자 결정, 시안 B).
+/// 처음엔 창 아래 안내 토스트처럼 반투명 소재(.regularMaterial) + 진한 그림자였는데, 흰 화면 위에서 회색으로 비치고
+/// 둘레가 칙칙해 "너무 어둡다" 고 했다. 아래 브랜치 줄 글자가 비치지 않게 불투명하게 칠한다.
+/// Copy 칸의 "Copied" 와 같은 성공 색이라 무엇이 일어났는지 한눈에 읽힌다.
+private enum CopyToastLook {
+    static let fill = dynamic(light: NSColor(srgbRed: 0xEE / 255, green: 0xF7 / 255, blue: 0xF0 / 255, alpha: 1),
+                              dark: NSColor(srgbRed: 0x17 / 255, green: 0x30 / 255, blue: 0x1F / 255, alpha: 1))
+    static let border = dynamic(light: NSColor(srgbRed: 0xB9 / 255, green: 0xDF / 255, blue: 0xC3 / 255, alpha: 1),
+                                dark: NSColor(srgbRed: 0x2C / 255, green: 0x5A / 255, blue: 0x3A / 255, alpha: 1))
+
+    private static func dynamic(light: NSColor, dark: NSColor) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        })
     }
 }
