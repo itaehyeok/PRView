@@ -73,6 +73,8 @@ struct PRDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+                // 제목 줄 복사 토스트가 머리 아래 탭 줄까지 내려와 그려진다 — 뒤에 그리는 탭 줄에 가리지 않게 앞에 둔다.
+                .zIndex(1)
             Divider()
             // 탭마다 아이콘·이름·상태(DetailTabBar 주석 참고). 코드로 건너왔으면 왼쪽 빈자리에 돌아가기 버튼.
             DetailTabRow(showsBack: tab == .diff && backKey != nil, onBack: goBackToReview) {
@@ -233,7 +235,7 @@ struct PRDetailView: View {
         let record = model.record(for: pr)
         return VStack(alignment: .leading, spacing: 8) {
             PRTitleLine(pr: pr)
-                // 복사 확인 줄이 아래 브랜치 줄 위로 내려와 그려진다 — 뒤에 그리는 줄에 가리지 않게 앞에 둔다.
+                // 복사 토스트가 아래 브랜치 줄 위로 내려와 그려진다 — 뒤에 그리는 줄에 가리지 않게 앞에 둔다.
                 .zIndex(1)
             // 자리가 모자라면 라벨 → 브랜치(두 줄로 내린 뒤 이름 가운데) 순으로 줄이고, 칩·오른쪽 버튼은 줄이지 않는다.
             // 예전엔 한 줄로 이은 브랜치가 자리를 다 먹어 "리뷰중" 이 한 글자씩 세로로 접히고 "취소" 가 "…" 로 줄었다.
