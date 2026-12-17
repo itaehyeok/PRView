@@ -21,6 +21,8 @@ public enum TransientFailure {
         "could not resolve host",
         "timeout awaiting response headers",
         "the request timed out",
+        // 와이파이가 끊겨 있으면 gh 는 Go 문구 대신 이것만 낸다(실측: 17분 끊긴 동안 첫 번째만 "network is unreachable").
+        "error connecting to",
         "요청이 시간 안에 끝나지 않았습니다",
     ]
 

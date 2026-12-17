@@ -44,7 +44,9 @@ final class TransientFailureTests: XCTestCase {
         for message in ["dial tcp: lookup api.github.com: no such host",
                         "read tcp 10.0.0.2:1: connection reset by peer",
                         "net/http: TLS handshake timeout",
-                        "connect: network is unreachable"] {
+                        "connect: network is unreachable",
+                        // 와이파이가 끊긴 동안 gh 가 대부분 낸 문구.
+                        "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com"] {
             XCTAssertTrue(TransientFailure.isNetwork(message), message)
         }
     }
