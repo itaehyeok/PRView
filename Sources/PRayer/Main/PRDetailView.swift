@@ -284,7 +284,7 @@ struct PRDetailView: View {
     /// 리뷰를 시작하는 버튼은 여기 두지 않는다 — AI 리뷰 탭에 같은 두 버튼(전체 리뷰·diff 리뷰)과 모델·Effort 두 칸이
     /// 있어서, 머리 줄까지 두면 같은 일을 하는 버튼이 한 화면에 두 벌이었다(사용자 요청으로 뺐다).
     /// 리뷰가 도는 동안의 "리뷰 중 · 취소" 는 어느 탭을 보든 보여야 해서 남긴다.
-    /// "GitHub에서 보기" 도 여기 있었는데 제목을 누르면 열리게 바꾸며 뺐다(PRTitleLine).
+    /// "GitHub에서 보기" 도 여기 있었는데 제목을 누르면 열리게 바꾸며 뺐다. 지금은 제목 줄 오른쪽 버튼 묶음에 있다(PRTitleLine).
     @ViewBuilder
     private func actions(job: ReviewJob?) -> some View {
         HStack(spacing: 8) {
