@@ -336,6 +336,10 @@ struct OverviewTab: View {
     /// 그 줄의 멘션 형광펜을 짙게 칠하는 중인가(켜고 끄기를 두 번).
     @State private var mentionLit = false
     @State private var mentionFocusTask: Task<Void, Never>?
+    /// 다른 곳에서 눌러 옮겨 온 글(`PRTimelineEntry.id` · 본문은 `bodyKey`) — 그 글 상자가 두 번 깜빡인다(ArrivalFlash).
+    @State private var arrivalID: String?
+    @State private var arrivalLevel = 0.0
+    @State private var arrivalTask: Task<Void, Never>?
     /// 대화 머리의 "@me N" 을 누를 때마다 다음 멘션으로 — 지금 몇 번째에 있나.
     @State private var mentionCursor = -1
     /// 다 본 답글 칩으로 옮겨 온 답글(`MyCommentReply.id`). 그 스레드가 다 펼쳐지고 그 글에 옅은 파랑이 깔린다(ThreadCard).
@@ -385,7 +389,7 @@ struct OverviewTab: View {
                 guard let jump, jump.prID == pr.id else { return }
                 model.mentionJump = nil
                 if let index = mentionEntryIDs(entries).firstIndex(of: jump.entryID) { mentionCursor = index }
-                focusMention(jump.entryID, proxy: proxy)
+                focusMention(jump.entryID, proxy: proxy, flashesBox: true)
             }
         }
     }
@@ -399,10 +403,17 @@ struct OverviewTab: View {
     /// 나를 부른 글로 간다 — 펼치고, 화면 위쪽 3할 쯤에 오게 밀고(답글 이동과 같은 자리), 글 안의 멘션 형광펜만 두 번 짙게
     /// 깜빡인 뒤 평소 형광펜으로 둔다. 예전엔 상자에 @me 색 테두리를 두르고 상자 전체를 깜빡였는데, 글 전체가 칠해져 어디가
     /// 나를 부른 자리인지 오히려 묻혔다(2026-11-05 사용자 결정 — 멘션만).
-    private func focusMention(_ entryID: String, proxy: ScrollViewProxy) {
+    ///
+    /// `flashesBox` — 다른 곳(My 탭 줄 · 목록 행 @me)에서 눌러 왔으면 글 상자도 옅은 파랑으로 두 번 천천히 깜빡인다
+    /// (ArrivalFlash, 2026-12-21 사용자 결정). @ 가 없는 내 리뷰·코멘트로 올 때도 어디로 왔는지 보이게. 대화 머리 "@me N" 으로
+    /// 같은 화면 안에서 옮겨 다닐 때는 예전처럼 형광펜만 깜빡인다.
+    private func focusMention(_ entryID: String, proxy: ScrollViewProxy, flashesBox: Bool = false) {
         mentionFocusTask?.cancel()
+        arrivalTask?.cancel()
         mentionLit = false
         mentionFocusID = nil
+        arrivalLevel = 0
+        arrivalID = nil
         // 접힌 상자는 미리보기 한 줄뿐이라 펼쳐야 형광펜이 보인다. 펼치는 애니메이션은 걸지 않는다 — 높이가 느는 동안
         // 밀면 갈 자리가 움직여 엉뚱한 데 선다.
         expanded.insert(entryID)
@@ -415,6 +426,7 @@ struct OverviewTab: View {
             }
             try? await Task.sleep(for: .milliseconds(380))
             guard !Task.isCancelled else { return }
+            if flashesBox { arrivalTask = Task { await flashArrival(entryID) } }
             mentionFocusID = entryID
             for _ in 0..<4 {
                 withAnimation(.easeInOut(duration: 0.22)) { mentionLit.toggle() }
@@ -424,6 +436,18 @@ struct OverviewTab: View {
             mentionLit = false
             mentionFocusID = nil
         }
+    }
+
+    /// 옮겨 온 글 상자를 두 번 켜고 끈다(ArrivalFlash.steps, 2.8초). 멘션 형광펜 깜빡임과 같이 돈다.
+    private func flashArrival(_ entryID: String) async {
+        arrivalID = entryID
+        for step in ArrivalFlash.steps {
+            withAnimation(.easeInOut(duration: step.seconds)) { arrivalLevel = step.level }
+            try? await Task.sleep(for: .seconds(step.seconds))
+            guard !Task.isCancelled else { return }
+        }
+        arrivalLevel = 0
+        arrivalID = nil
     }
 
     /// 대화 머리의 "@me N" — 누를 때마다 다음 멘션으로, 끝에서는 처음으로 돈다.
@@ -638,6 +662,7 @@ struct OverviewTab: View {
         // 목록 활동 줄의 본문 @me 로 올 때 이 id 로 밀고(focusMention), 본문 안의 멘션 형광펜만 깜빡인다.
         .id(Self.bodyKey)
         .environment(\.mentionPulse, mentionFocusID == Self.bodyKey && mentionLit ? 1 : 0)
+        .arrivalFlash(arrivalID == Self.bodyKey ? arrivalLevel : 0, cornerRadius: 10)
     }
 
     /// 본문 카드의 여백. 다른 카드(`overviewCard` 기본값)와 같다 — 칸 안쪽으로 옮겼을 뿐이다.
@@ -697,6 +722,7 @@ struct OverviewTab: View {
                             // 나를 부른 글로 갈 때 이 id 로 민다(focusMention). 그 줄의 멘션 형광펜만 깜빡인다.
                             .id(entry.id)
                             .environment(\.mentionPulse, mentionFocusID == entry.id && mentionLit ? 1 : 0)
+                            .environment(\.arrivalFlash, arrivalID == entry.id ? arrivalLevel : 0)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -727,6 +753,8 @@ struct TimelineRow: View {
     @Binding var isExpanded: Bool
     @State private var isRailHovering = false
     @State private var isBoxHovering = false
+    /// 다른 곳에서 눌러 이 글로 옮겨 왔을 때의 깜빡임(ArrivalFlash). 얼굴·세로선 칸은 빼고 상자(한 줄이면 그 줄)만 칠한다.
+    @Environment(\.arrivalFlash) private var arrivalFlash
 
     /// 펼쳐서 더 볼 것이 있는 줄. 커밋은 한 줄에 제목만 보이고 본문은 펼쳐야 받아 온다 — 본문이 없는 커밋도 제목이
     /// 길면 잘리므로 커밋은 모두 펼칠 수 있다.
@@ -758,6 +786,8 @@ struct TimelineRow: View {
                 } else {
                     line
                         .frame(minHeight: 22)
+                        // 한 줄은 테두리가 없어 칠하는 자리를 글자보다 조금 넓힌다(접힌 커밋 줄의 마우스 올림과 같은 값).
+                        .arrivalFlash(arrivalFlash, cornerRadius: 6, inset: EdgeInsets(top: -3, leading: -4, bottom: -3, trailing: -4))
                 }
             }
             .padding(.bottom, isBoxed || isExpandedCommit ? 12 : 8)
@@ -985,6 +1015,7 @@ struct TimelineRow: View {
         .overlay(Color.primary.opacity(isBoxHovering && !isExpanded ? 0.03 : 0))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(boxBorder, lineWidth: 0.8))
+        .arrivalFlash(arrivalFlash, cornerRadius: 8)
         .opacity(isSettled ? 0.72 : 1)
     }
 
