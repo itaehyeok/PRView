@@ -103,7 +103,7 @@ struct PRListView: View {
                                                     .fill(Color.accentColor)
                                                     .frame(width: 3)
                                                     .padding(.vertical, 4)
-                                            } else if pr.viewerReviewedWithoutApproval {
+                                            } else if pr.isOpen, pr.viewerReviewedWithoutApproval {
                                                 RoundedRectangle(cornerRadius: 1.5)
                                                     .fill(Color.orange)
                                                     .frame(width: 3)
@@ -537,6 +537,9 @@ struct PRListView: View {
         if isMarked(pr) {
             return Color.accentColor.opacity(0.13)
         }
+        // 끝난 PR(머지·닫힘)은 칠하지 않는다(2026-12-21 사용자 결정) — 남색·주황은 "아직 볼 것이 있다" 는 표시라 끝난 PR 에서는
+        // 뜻이 약하고, Closed 탭에서 남색 바탕이 Merged 의 보라와 헷갈렸다. 나를 부른 것은 활동 줄의 @me, 리뷰는 칩이 그대로 말한다.
+        guard pr.isOpen else { return .clear }
         // 나를 부른 PR 은 행 전체를 옅은 남색으로 칠한다 — 활동 줄 끝의 작은 @me 하나로는 목록을 훑을 때 놓쳤다
         // (2026-12-08 사용자 결정, 시안 F). 범위는 활동 줄 @me·"@me" 보기와 같고(MyMentions.anywhere), 확인해도 남는다 —
         // @me 처럼 "누가 나를 불렀나" 의 기록이다. 승인 전 PR 이기도 하면 바탕은 남색, 왼쪽 주황 막대가 그 표시를 맡는다.
@@ -1008,7 +1011,15 @@ struct PRRow: View {
     /// 첫 줄 오른쪽 시각. 좁은 목록(PRRowDensity.tight)에서는 뺀다.
     /// "최근 승인" 탭은 승인 시각으로 거른다. 그 탭에서 PR 올린 시각을 보여 주면 거르는 기준과 보이는 값이 달라
     /// "24h 탭인데 1d ago" 로 읽힌다(실측).
+    ///
+    /// 끝난 PR(머지·닫힘)은 올린 시각 대신 상태와 끝난 시각("Merged · 1h ago")을 둔다 — 상태가 줄마다 같은 자리에 있게
+    /// (2026-12-21 사용자 결정, 시안 B). 예전에는 셋째 줄 칩이라 폭에 따라 승인 수 뒤에 붙거나 아랫줄로 내려가 자리가
+    /// 줄마다 달랐다. 끝난 PR 은 올린 때보다 끝난 때가 쓸모 있다. 좁은 목록에서도 상태는 시각 없이 남긴다.
     private var createdTime: RowTrailingSlot.Time? {
+        if let ending = RowTrailingSlot.Ending(pr) {
+            return RowTrailingSlot.Time(date: pr.mergedAt ?? pr.closedAt ?? pr.updatedAt, prefix: ending.label,
+                                        ending: ending, showsDate: density.showsCreatedAt)
+        }
         guard density.showsCreatedAt else { return nil }
         let approvedAt = model.listScope.requiresMyApproval ? model.viewerApprovedAt(pr) : nil
         return RowTrailingSlot.Time(date: approvedAt ?? pr.createdAt, prefix: approvedAt == nil ? "Created" : "내가 Approve")
@@ -1067,17 +1078,15 @@ struct PRRow: View {
     /// 예전에는 이 자리가 "내가 승인"·"변경 요청함" 처럼 내 리뷰 상태를 말해서,
     /// 배지의 "게시됨" 과 같은 사실을 두 번 적고 있었다.
     ///
+    /// Merged·Closed 는 여기 두지 않는다 — 첫 줄 오른쪽 시각 자리가 끝난 시각과 함께 말한다(createdTime, 시안 B).
+    ///
     /// CI 실패 아이콘(✕)은 뺐다(사용자 결정) — 실패·취소는 상세의 개요 카드 CI 칸이 이름과 함께 말한다.
     ///
     /// "내 PR" 은 칩이 My PR 이면 빼고, 칩이 리뷰 결과(LGTM 등)를 말할 때만 남긴다 — 같은 말을 두 번 하지 않게.
     private func statusTags(badge: BadgeResult) -> [StatusTag] {
         var tags: [StatusTag] = []
-        if pr.isMerged {
-            tags.append(StatusTag(text: "Merged", color: .purple))
-        } else if !pr.isOpen {
-            tags.append(StatusTag(text: "Closed", color: .red))
-        }
-        if pr.mergeable == .conflicting {
+        // 충돌은 열린 PR 에만 뜻이 있다 — 닫힌 PR 에도 GitHub 이 마지막 값(CONFLICTING)을 남겨, Closed 탭에서 빨간 칩이 상태처럼 보였다.
+        if pr.isOpen, pr.mergeable == .conflicting {
             tags.append(StatusTag(text: "Conflict", color: .red))
         }
         if pr.isDraft {
@@ -1137,6 +1146,31 @@ private struct RowTrailingSlot: View {
     struct Time {
         let date: Date
         let prefix: String
+        /// 끝난 PR 이면 그 상태 — 상태 색으로 칠하고 앞에 아이콘을 둔다(PRRow.createdTime).
+        var ending: Ending?
+        /// false 면 시각 없이 상태만("Merged") — 좁은 목록이라 시각을 빼는 자리.
+        var showsDate = true
+    }
+
+    /// 끝난 PR 의 상태. 예전 셋째 줄 칩(Merged 보라 · Closed 빨강)과 같은 색이다.
+    enum Ending {
+        case merged
+        case closed
+
+        init?(_ pr: PullRequestInfo) {
+            if pr.isMerged {
+                self = .merged
+            } else if !pr.isOpen {
+                self = .closed
+            } else {
+                return nil
+            }
+        }
+
+        var label: String { self == .merged ? "Merged ·" : "Closed ·" }
+        var name: String { self == .merged ? "Merged" : "Closed" }
+        var symbol: String { self == .merged ? "arrow.triangle.merge" : "xmark.circle" }
+        var color: Color { self == .merged ? .purple : .red }
     }
 
     let pr: PullRequestInfo
@@ -1221,7 +1255,21 @@ private struct RowTrailingSlot: View {
 
     @ViewBuilder
     private var timeText: some View {
-        if let time {
+        if let time, let ending = time.ending {
+            HStack(spacing: 3) {
+                Image(systemName: ending.symbol)
+                if time.showsDate {
+                    RelativeTimeText(date: time.date, style: .ago, prefix: time.prefix)
+                } else {
+                    Text(ending.name)
+                        .help(time.date.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(ending.color)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+        } else if let time {
             RelativeTimeText(date: time.date, style: .ago, prefix: time.prefix)
                 .font(.caption2)
                 .foregroundStyle(.secondary)

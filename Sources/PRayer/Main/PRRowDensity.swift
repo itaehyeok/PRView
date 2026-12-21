@@ -8,6 +8,8 @@ import PRayerCore
 /// 아예 뺀다. 끝까지 남기는 것은 "무엇을 해야 하는가" 에 필요한 것들이다 —
 /// 상태 뱃지 · 번호 · 제목 · 작성자 · 승인 수.
 ///
+/// 끝난 PR 의 Merged·Closed 는 첫 줄 오른쪽 시각 자리에 두고, 가장 좁을 때도 시각만 빼고 남긴다(PRRow.createdTime).
+///
 /// 상태 태그·라벨은 빼지 않는다. 한 줄에 안 들어가면 아랫줄로 내려 다 보인다(PRRow 의 셋째 줄) —
 /// 예전에는 라벨 수를 폭으로 줄였는데(넓음 4 · 보통 1 · 좁음 0), 좁은 목록에서 라벨이 하나도 안 보였다.
 enum PRRowDensity {
@@ -15,7 +17,7 @@ enum PRRowDensity {
     case full
     /// 레포 칩을 뺀다(색점만 남긴다).
     case compact
-    /// 레포 칩·생성 시각까지 뺀다.
+    /// 레포 칩·생성 시각까지 뺀다(끝난 PR 은 시각 없이 "Merged" 만 남는다).
     case tight
 
     init(width: CGFloat) {
