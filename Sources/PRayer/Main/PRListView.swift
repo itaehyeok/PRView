@@ -37,15 +37,6 @@ struct PRListView: View {
                                 select: { part in model.reviewPart = part })
                         Divider()
                     }
-                    // Closed 안의 두 칸 — 끝난 PR 전부 · 그중 내가 올린 것(2026-12-21 사용자 결정).
-                    if model.listScope.kind == .recentAll {
-                        PartBar(parts: ClosedPart.allCases,
-                                selected: model.closedPart,
-                                label: \.label,
-                                count: { model.closedPartCount($0) },
-                                select: { part in model.closedPart = part })
-                        Divider()
-                    }
                     searchField
                     Divider()
                     // 건수·갱신 시각·새로고침. 받을 레포가 없으면 셀 것도 받을 것도 없다.
@@ -84,8 +75,6 @@ struct PRListView: View {
                                         listFocused = true
                                         model.clickListPR(pr)
                                     }
-                                        // Closed 의 My PRs 칸은 다 내 PR 이라 My PR 칩·내 PR 태그가 가르는 것이 없다.
-                                        .environment(\.prRowAllMine, model.listScope.kind == .recentAll && model.closedPart == .mine)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
                                         .background(rowBackground(pr))
@@ -766,7 +755,7 @@ struct PRListView: View {
         ContentUnavailableView {
             Label(Self.emptyTitle, systemImage: "checkmark.circle")
         } description: {
-            Text(model.listScope.emptyDescription(receivedAny: true, part: model.reviewPart, closedPart: model.closedPart))
+            Text(model.listScope.emptyDescription(receivedAny: true, part: model.reviewPart))
         } actions: {
             if let next = widerScope {
                 Button("\(next.label) 보기") { model.switchListTab(to: .scope(next)) }
@@ -844,8 +833,6 @@ struct PRRow: View {
     @Environment(AppModel.self) private var model
     /// 목록이 좁아지면 덜 중요한 조각을 뺀다.
     @Environment(\.prRowDensity) private var density
-    /// My PRs 칸처럼 다 내 PR 인 목록이면 My PR 칩과 내 PR 태그를 그리지 않는다.
-    @Environment(\.prRowAllMine) private var allMine
     let pr: PullRequestInfo
     /// 행을 누른 것과 같은 고르기. 행 안의 답글 칩이 PR 을 열 때 쓴다 — 칩이 누르기를 가져가 행의 누르기가 불리지 않는다.
     var select: () -> Void = {}
@@ -898,9 +885,8 @@ struct PRRow: View {
                         .frame(width: 7, height: 7)
                         .help("승인 뒤 아직 안 본 소식이 있습니다 — 열면 사라집니다")
                 }
-                // 끝난 남의 PR 에 내가 한 일이 없으면 칩을 그리지 않는다(BadgeResult.showsChip). 다 내 PR 인 목록에서는
-                // My PR 칩도 그리지 않는다(prRowAllMine) — 리뷰 결과(LGTM 등)를 말하는 칩은 그대로 둔다.
-                if badge.showsChip, !(allMine && badge.badge == .myPR) {
+                // 끝난 남의 PR 에 내가 한 일이 없으면 칩을 그리지 않는다(BadgeResult.showsChip).
+                if badge.showsChip {
                     BadgeChip(result: badge)
                         // Approve 칩은 이 배지 자리에서 뜬다(ApprovalFlight). 날 차례인 행만 적는다.
                         .anchorPreference(key: ApprovalFlightAnchorsKey.self, value: .bounds) { anchor in
@@ -1100,7 +1086,7 @@ struct PRRow: View {
             tags.append(StatusTag(text: "Draft", color: .secondary))
         }
         if pr.viewerDidAuthor {
-            if badge.badge != .myPR, !allMine {
+            if badge.badge != .myPR {
                 tags.append(StatusTag(text: "내 PR", color: .secondary))
             }
         } else if pr.viewerHasReviewRequest, pr.viewerRequestedAsCodeOwner != true, !pr.viewerHasSubmittedReview {

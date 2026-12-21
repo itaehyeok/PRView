@@ -153,25 +153,6 @@ public enum ToReviewPart: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Closed 탭 안의 두 칸(2026-12-21 사용자 결정 — "closed 된 것 중에서 내 PR 만 모아 보게").
-///
-/// - `all`: 그 기간에 끝난(머지·닫힘) PR 전부.
-/// - `mine`: 그중 내가 올린 것. 예전 My 탭 › My PRs 의 "머지·닫힘 · 최근 30일" 묶음이 하던 일을 맡는다 — 기간은 탭의
-///   기간 칩(24h·7d·30d)을 따른다.
-public enum ClosedPart: String, CaseIterable, Identifiable, Sendable {
-    case all
-    case mine
-
-    public var id: String { rawValue }
-
-    public var label: String {
-        switch self {
-        case .all: return "All"
-        case .mine: return "My PRs"
-        }
-    }
-}
-
 public enum PRVisibility {
     /// "To review" 칸에 남는가 — 내가 아직 리뷰하지 않은 PR 인가.
     ///
@@ -200,12 +181,11 @@ public enum PRVisibility {
     ///   선택지로 둘 이유가 없었다.
     ///
     /// - Closed 탭(`recentAll`): 그 기간에 활동한 PR 중 **끝난 것**(머지·머지 없이 닫힘)만. 열린 PR 은 Open 이 맡는다.
-    ///   My PRs 칸(`closedPart == .mine`)이면 그중 내가 올린 것만.
+    ///   내 PR 도 같은 목록에 둔다 — All · My PRs 두 칸이었다가 한 목록으로 합쳤다(2026-12-21 사용자 결정).
     public static func scopeIncludes(pr: PullRequestInfo,
                                      scope: PRListScope,
                                      approvedInWindow: Bool,
-                                     part: ToReviewPart = .waiting,
-                                     closedPart: ClosedPart = .all) -> Bool {
+                                     part: ToReviewPart = .waiting) -> Bool {
         if scope.kind == .open {
             guard pr.isOpen else { return false }
             switch part {
@@ -218,8 +198,7 @@ public enum PRVisibility {
             }
         }
         if scope.kind == .recentAll {
-            guard !pr.isOpen else { return false }
-            return closedPart == .all || pr.viewerDidAuthor
+            return !pr.isOpen
         }
         guard scope.requiresMyApproval else { return true }
         return approvedInWindow
@@ -324,12 +303,10 @@ public struct EmptyListDiagnosis: Sendable {
                             hasHiddenLabel: (PullRequestInfo) -> Bool,
                             approvedInWindow: (PullRequestInfo) -> Bool,
                             isIgnoredAuthor: (PullRequestInfo) -> Bool = { _ in false },
-                            part: ToReviewPart = .waiting,
-                            closedPart: ClosedPart = .all) -> EmptyListDiagnosis {
+                            part: ToReviewPart = .waiting) -> EmptyListDiagnosis {
         // 탭 조건을 통과한 것만 대상이다. 승인 탭에서 "필터를 풀면 보인다" 고 하면 거짓말이 된다.
         let candidates = prs.filter {
-            PRVisibility.scopeIncludes(pr: $0, scope: scope, approvedInWindow: approvedInWindow($0), part: part,
-                                       closedPart: closedPart)
+            PRVisibility.scopeIncludes(pr: $0, scope: scope, approvedInWindow: approvedInWindow($0), part: part)
         }
         let reasonsByPR = candidates.map { pr in
             (pr, PRVisibility.hidingFilters(pr: pr, state: state, scope: scope,

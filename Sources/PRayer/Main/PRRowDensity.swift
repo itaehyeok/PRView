@@ -41,10 +41,6 @@ extension EnvironmentValues {
         get { self[PRRowDensityKey.self] }
         set { self[PRRowDensityKey.self] = newValue }
     }
-
-    /// 목록이 다 내가 올린 PR 이라 "내 것" 표시(My PR 칩·내 PR 태그)가 아무것도 가르지 않는 곳 — My 탭의 My PRs 칸
-    /// (2026-12-21 사용자 결정: "당연히 my pr 들만 모여 있으니 없애는 게 낫다").
-    @Entry var prRowAllMine = false
 }
 
 /// 레포를 가리키는 작은 색점.

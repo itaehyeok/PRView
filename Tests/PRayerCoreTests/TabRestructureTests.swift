@@ -87,23 +87,21 @@ final class TabRestructureTests: XCTestCase {
         XCTAssertEqual(PRListScopeKind.tabKinds, [.open, .recentAll])
     }
 
-    /// Closed 의 My PRs 칸 — 끝난 PR 가운데 내가 올린 것만. 열린 내 PR 은 어느 칸에도 없다(Open 맨 위 묶음이 맡는다).
-    func testClosedMyPRsPartHoldsOnlyMyFinishedPRs() {
-        func inMine(_ pr: PullRequestInfo) -> Bool {
-            PRVisibility.scopeIncludes(pr: pr, scope: merged, approvedInWindow: false, closedPart: .mine)
+    /// Closed 는 한 목록이다 — 끝난 내 PR 도 남의 PR 과 같이 나온다(2026-12-21, All · My PRs 두 칸을 합쳤다).
+    /// 열린 내 PR 은 없다(Open 맨 위 묶음이 맡는다).
+    func testClosedTabListsMyFinishedPRsWithOthers() {
+        func inClosed(_ pr: PullRequestInfo) -> Bool {
+            PRVisibility.scopeIncludes(pr: pr, scope: merged, approvedInWindow: false)
         }
         var mine = Fixtures.pr(state: "MERGED")
         mine.viewerDidAuthor = true
-        XCTAssertTrue(inMine(mine))
-        XCTAssertFalse(inMine(Fixtures.pr(state: "MERGED")))
+        XCTAssertTrue(inClosed(mine))
+        XCTAssertTrue(inClosed(Fixtures.pr(state: "MERGED")))
         var myOpen = Fixtures.pr(state: "OPEN")
         myOpen.viewerDidAuthor = true
-        XCTAssertFalse(inMine(myOpen))
-        XCTAssertTrue(PRVisibility.scopeIncludes(pr: Fixtures.pr(state: "CLOSED"), scope: merged, approvedInWindow: false,
-                                                 closedPart: .all))
-        XCTAssertEqual(ClosedPart.allCases.map(\.label), ["All", "My PRs"])
-        XCTAssertEqual(merged.emptyDescription(receivedAny: true, closedPart: .mine),
-                       "최근 7일 안에 머지되거나 닫힌 내 PR 이 없습니다. 기간을 늘려 보세요.")
+        XCTAssertFalse(inClosed(myOpen))
+        XCTAssertEqual(merged.emptyDescription(receivedAny: true),
+                       "최근 7일 안에 머지되거나 닫힌 PR 이 없습니다. 기간을 늘려 보세요.")
     }
 
     // MARK: Saved

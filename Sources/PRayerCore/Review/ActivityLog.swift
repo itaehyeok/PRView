@@ -62,8 +62,8 @@ public struct ActivityRecord: Codable, Sendable, Hashable, Identifiable {
 /// 앱에서 한 것만 적으면 GitHub 웹에서 한 Approve·코멘트가 빠진다. 그래서 받은 PR 의 리뷰·코멘트에서 내 것을 찾아 쌓는다 —
 /// 멘션 기록(MentionLog)과 같은 방식이다. 목록을 받을 때·게시 뒤 PR 하나를 다시 받을 때 들어오고, 켤 때 지난 것을 채운다.
 ///
-/// 내가 올린 PR 은 넣지 않는다 — 거기 단 코멘트는 리뷰어에게 답한 것이라 "내가 리뷰한 기록" 을 덮는다. 내 PR 은 Closed 탭의
-/// My PRs 칸과 Open 맨 위 묶음이 맡는다.
+/// 내가 올린 PR 은 넣지 않는다 — 거기 단 코멘트는 리뷰어에게 답한 것이라 "내가 리뷰한 기록" 을 덮는다. 내 PR 은 Open 맨 위 묶음과
+/// Closed 탭(끝난 내 PR 은 셋째 줄 "by me")이 맡는다.
 public struct ActivityLog: Codable, Sendable, Equatable {
     /// 새것이 앞이다.
     public var records: [ActivityRecord]

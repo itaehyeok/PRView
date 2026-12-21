@@ -398,7 +398,8 @@ final class AppModel {
     var showingTeamStats = false
     /// 목록 칸에 My 탭(나를 부른 글과 내가 한 일의 한 줄기, MyTabPane)을 보이는가. 다른 탭을 누르면 꺼진다.
     /// 2026-12-18 탭 개편 전에는 "@me" 탭(멘션 기록만)이었고, 12-18 부터 My(My PRs · Mentions)였다. 12-21 에 My PRs 를
-    /// Open 맨 위 묶음과 Closed 의 My PRs 칸으로 나눠 옮기고, 같은 날 내가 한 일의 기록을 더해 멘션과 한 줄기로 합쳤다(사용자 결정).
+    /// Open 맨 위 묶음과 Closed 의 My PRs 칸으로 나눠 옮기고(그 칸도 같은 날 Closed 한 목록으로 합쳤다), 내가 한 일의 기록을 더해
+    /// 멘션과 한 줄기로 합쳤다(사용자 결정).
     var showingMy = false {
         didSet {
             if showingMy, !oldValue { recordUsage(.mentionsOpen) }
@@ -410,14 +411,6 @@ final class AppModel {
             guard myFilter != oldValue else { return }
             UserDefaults.standard.set(myFilter.rawValue, forKey: "myFilter")
             if myFilter != .all { recordUsage(.myFilter) }
-        }
-    }
-    /// Closed 탭에서 보는 칸 — All(끝난 PR 전부) · My PRs(그중 내가 올린 것). 다음에 켤 때도 마지막에 본 칸으로 연다.
-    var closedPart: ClosedPart = ClosedPart(rawValue: UserDefaults.standard.string(forKey: "closedPart") ?? "") ?? .all {
-        didSet {
-            guard closedPart != oldValue else { return }
-            UserDefaults.standard.set(closedPart.rawValue, forKey: "closedPart")
-            settleRefreshChoreography()
         }
     }
     /// Open 탭에서 보는 칸 — To review(내가 아직 리뷰 안 한 것) · Approved(내가 Approve 한 열린 PR).
@@ -728,8 +721,7 @@ final class AppModel {
         return news + rows.filter { !hasApprovalNews($0) }
     }
 
-    private func isListed(_ pr: PullRequestInfo, state: PRFilterState, part: ToReviewPart? = nil,
-                          closedPart: ClosedPart? = nil) -> Bool {
+    private func isListed(_ pr: PullRequestInfo, state: PRFilterState, part: ToReviewPart? = nil) -> Bool {
         let part = part ?? reviewPart
         // 새로 온 PR 은 빠지는 칩이 탭에 닿은 뒤 차례대로 들어온다(applyFetched). 그때까지 숨긴다.
         if heldBackArrivals.contains(pr.id) { return false }
@@ -741,7 +733,7 @@ final class AppModel {
         // 내가 올린 것은 맨 위 내 PR 묶음(MyPRSection)이 맡는다 — To review·Approved 두 칸 모두 그 위에 뜬다. 여기 두면
         // 같은 PR 이 두 번 나온다. (12-18 에 My 탭으로 옮겼다가 12-21 사용자 결정으로 Open 맨 위로 되돌렸다.)
         if isMineInOpenTab(pr) { return false }
-        return passesScopeAndFilters(pr, state: state, part: part, closedPart: closedPart)
+        return passesScopeAndFilters(pr, state: state, part: part)
     }
 
     /// Open 의 칸 이름 옆 숫자 — 그 칸을 고르면 목록에 나올 PR 수.
@@ -754,16 +746,10 @@ final class AppModel {
         return prs.filter { !inFlight.contains($0.id) && isListed($0, state: state, part: part) }.count
     }
 
-    /// Closed 의 칸 이름 옆 숫자 — 그 칸을 고르면 목록에 나올 PR 수.
-    func closedPartCount(_ part: ClosedPart) -> Int {
-        let state = filterState
-        return prs.filter { isListed($0, state: state, closedPart: part) }.count
-    }
-
     /// 레포 탭에 붙는 건수 — 그 레포를(nil 이면 전부) 보이게 하면 이 탭의 칸들에 나올 PR 수다.
     /// 받아 둔 수를 쓰면 라벨·사람 필터에 걸려 안 나올 PR 까지 세서, 눌렀더니 건수보다 적게 나온다.
     ///
-    /// 칸(To review · Approved, All · My PRs)과 상관없이 탭 전체로 센다 — Approve 해서 PR 이 To review 에서 Approved 로
+    /// 칸(To review · Approved)과 상관없이 탭 전체로 센다 — Approve 해서 PR 이 To review 에서 Approved 로
     /// 옮겨 가도, 칸을 바꿔 봐도 레포 숫자는 그대로다(2026-12-21 사용자 결정: "그 숫자는 변하면 안 돼").
     func visibleCount(showing repo: RepoID?) -> Int {
         var state = filterState
@@ -780,10 +766,7 @@ final class AppModel {
         switch listScope.kind {
         case .open:
             return ToReviewPart.allCases.contains { isListed(pr, state: state, part: $0) }
-        case .recentAll:
-            // My PRs 는 All 의 일부다.
-            return isListed(pr, state: state, closedPart: .all)
-        case .myApprovals:
+        case .recentAll, .myApprovals:
             return isListed(pr, state: state)
         }
     }
@@ -857,12 +840,10 @@ final class AppModel {
     }
 
     /// 숨김을 빼고 탭·필터만으로 보일 PR 인가.
-    func passesScopeAndFilters(_ pr: PullRequestInfo, state: PRFilterState, part: ToReviewPart? = nil,
-                               closedPart: ClosedPart? = nil) -> Bool {
+    func passesScopeAndFilters(_ pr: PullRequestInfo, state: PRFilterState, part: ToReviewPart? = nil) -> Bool {
         guard PRVisibility.scopeIncludes(pr: pr, scope: listScope,
                                          approvedInWindow: approvedInWindow(pr),
-                                         part: part ?? reviewPart,
-                                         closedPart: closedPart ?? self.closedPart) else { return false }
+                                         part: part ?? reviewPart) else { return false }
         return PRVisibility.hidingFilters(pr: pr,
                                           state: state,
                                           scope: listScope,
@@ -905,8 +886,7 @@ final class AppModel {
                 continue
             }
             guard PRVisibility.scopeIncludes(pr: pr, scope: listScope,
-                                             approvedInWindow: approvedInWindow(pr), part: reviewPart,
-                                             closedPart: closedPart) else {
+                                             approvedInWindow: approvedInWindow(pr), part: reviewPart) else {
                 reason.scopeExcluded += 1
                 continue
             }
@@ -1100,8 +1080,7 @@ final class AppModel {
                                 isIgnoredAuthor: { [settings] pr in
                                     settings.isIgnoredAuthor(pr.author)
                                 },
-                                part: reviewPart,
-                                closedPart: closedPart)
+                                part: reviewPart)
     }
 
     /// 이 작성자를 안 보기 목록에 넣거나 뺀다. 행의 맥락 메뉴가 쓴다 —

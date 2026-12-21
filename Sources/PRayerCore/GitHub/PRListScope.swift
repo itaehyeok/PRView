@@ -191,7 +191,7 @@ public struct PRListScope: Sendable, Equatable, Hashable, Identifiable {
     /// 탭 설명만, 다른 쪽은 "활동이 있었던 PR 이 없습니다" 를 띄워 같은 빈 화면이 두 문장으로 갈렸다.
     /// 리뷰 대기만 둘을 가른다. 열린 PR 자체가 없는 것과, 있는데 리뷰할 것이 없는 것은 다른 일이다.
     /// - receivedAny: 이 탭으로 받은 PR 이 하나라도 있었나.
-    public func emptyDescription(receivedAny: Bool, part: ToReviewPart = .waiting, closedPart: ClosedPart = .all) -> String {
+    public func emptyDescription(receivedAny: Bool, part: ToReviewPart = .waiting) -> String {
         let span = window?.label ?? ""
         // 가장 긴 기간이면 늘릴 데가 없다. 그때 "늘려 보세요" 를 말하면 누를 버튼도 없는 권유가 된다.
         let widen = window?.longer == nil ? "" : " 기간을 늘려 보세요."
@@ -206,8 +206,7 @@ public struct PRListScope: Sendable, Equatable, Hashable, Identifiable {
                 return "열린 PR 가운데 내가 Approve 한 것이 없습니다. 머지된 PR 은 '\(closed)' 에서 볼 수 있습니다."
             }
         case .recentAll:
-            let whose = closedPart == .mine ? "내 " : ""
-            return "최근 \(span) 안에 머지되거나 닫힌 \(whose)PR 이 없습니다.\(widen)"
+            return "최근 \(span) 안에 머지되거나 닫힌 PR 이 없습니다.\(widen)"
         case .myApprovals:
             return "최근 \(span) 안에 내가 Approve 한 PR 이 없습니다.\(widen)"
         }

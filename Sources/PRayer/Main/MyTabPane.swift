@@ -76,7 +76,7 @@ struct SavedTab: View {
     }
 }
 
-/// 탭 아래 칸 고르기 줄 — Open(To review · Approved)·Closed(All · My PRs)·My(All · @me · Mine)가 같이 쓴다.
+/// 탭 아래 칸 고르기 줄 — Open(To review · Approved)·My(All · @me · Mine)가 같이 쓴다.
 /// 고른 칸은 글자가 진하고 밑줄이 붙는다. 숫자는 그 칸을 고르면 보일 건수다(없으면 안 단다).
 struct PartBar<Part: Hashable & Identifiable>: View {
     let parts: [Part]
@@ -142,7 +142,7 @@ private struct PartLandingSlot: ViewModifier {
 }
 
 /// My 탭의 목록 칸 — 위에 칩(All · @me · Mine), 아래에 나를 부른 글과 내가 한 일의 한 줄기(MyTimelinePane).
-/// 2026-12-21 에 My PRs 칸을 Open 맨 위 묶음(MyPRSection)과 Closed 의 My PRs 칸으로 옮기고, 같은 날 Mentions · Activity 두 칸을
+/// 2026-12-21 에 My PRs 칸을 Open 맨 위 묶음(MyPRSection)과 Closed 로 옮기고, 같은 날 Mentions · Activity 두 칸을
 /// 한 줄기로 합쳤다(시안 A, 사용자 결정). @me 의 숫자는 확인 안 한 멘션 수다. 있으면 오른쪽에 "모두 확인" 을 둔다.
 struct MyTabPane: View {
     @Environment(AppModel.self) private var model

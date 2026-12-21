@@ -2,7 +2,7 @@ import Foundation
 import PRayerCore
 
 /// 탭 줄의 "My" — 나를 부른 글과 내가 한 일의 한 줄기(MyTimeline). 2026-12-21 까지는 My PRs · Mentions 두 칸이었다 — 내 PR 은
-/// Open 맨 위 묶음과 Closed 의 My PRs 칸으로 옮겼고, 같은 날 내가 한 일의 기록을 더해 멘션과 한 줄기로 합쳤다(사용자 결정).
+/// Open 맨 위 묶음과 Closed 로 옮겼고, 같은 날 내가 한 일의 기록을 더해 멘션과 한 줄기로 합쳤다(사용자 결정).
 enum MyTabInfo {
     static let label = "My"
 }
