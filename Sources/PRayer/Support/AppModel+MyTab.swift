@@ -1,10 +1,14 @@
 import Foundation
 import PRayerCore
 
-/// 탭 줄의 "My" — 나를 부른 글과 내가 한 일의 한 줄기(MyTimeline). 2026-12-21 까지는 My PRs · Mentions 두 칸이었다 — 내 PR 은
-/// Open 맨 위 묶음과 Closed 로 옮겼고, 같은 날 내가 한 일의 기록을 더해 멘션과 한 줄기로 합쳤다(사용자 결정).
+/// 탭 줄 맨 뒤의 종 아이콘 탭 — 나를 부른 글과 내가 한 일의 한 줄기(MyTimeline). 2026-12-21 까지는 My PRs · Mentions 두 칸이었다 —
+/// 내 PR 은 Open 맨 위 묶음과 Closed 로 옮겼고, 같은 날 내가 한 일의 기록을 더해 멘션과 한 줄기로 합쳤다(사용자 결정).
+///
+/// 탭 줄에는 글자 없이 종 아이콘과 확인 안 한 멘션 수만 둔다(같은 날 "My" 에서 바꿈, 사용자 결정 — Inbox·Activity 대신).
+/// `label` 은 글자가 필요한 곳(보기 메뉴 ⌘4 · "여는 중" 덮개 · 화면 읽기)에만 쓴다.
 enum MyTabInfo {
-    static let label = "My"
+    static let label = "Notifications"
+    static let symbol = "bell"
 }
 
 /// 탭 줄의 "Saved" — 내가 저장한 PR.

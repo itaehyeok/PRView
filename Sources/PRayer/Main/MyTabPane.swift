@@ -2,9 +2,10 @@ import SwiftUI
 import AppKit
 import PRayerCore
 
-/// 탭 줄 맨 뒤의 "My" — 나를 부른 글과 내가 한 일의 한 줄기를 목록 칸에 연다(MyTabPane, 2026-12-18 사용자 결정, 12-21 한 줄기로).
+/// 탭 줄 맨 뒤의 종 아이콘 탭 — 나를 부른 글과 내가 한 일의 한 줄기를 목록 칸에 연다(MyTabPane, 2026-12-18 사용자 결정, 12-21 한 줄기로).
 ///
-/// 이름 앞 아이콘·배지는 두지 않는다(사용자 결정). 뒤의 숫자는 확인 안 한 멘션 수다 — 예전 "@me" 탭이 하던 일이다.
+/// 글자 없이 종 아이콘만 둔다(12-21 사용자 결정 — 그 전 이름은 "My"). 고르면 채운 종(`bell.fill`)이 된다 — 다른 탭이 고르면
+/// 글자가 굵어지는 것과 같은 표시다. 뒤의 숫자는 확인 안 한 멘션 수다 — 예전 "@me" 탭이 하던 일이다.
 struct MyTab: View {
     @Environment(AppModel.self) private var model
     /// 탭 글자 크기 — 다른 탭과 같이 줄어든다(PRListView.tabRowStyle).
@@ -18,9 +19,16 @@ struct MyTab: View {
             model.switchListTab(to: .my)
         } label: {
             HStack(spacing: 4) {
-                Text(verbatim: MyTabInfo.label)
-                    .font(.system(size: labelSize, weight: isSelected ? .semibold : .regular))
+                // 탭 높이는 다른 탭 글자와 같게 — 보이지 않는 글자 한 줄 위에 아이콘을 얹는다.
+                Text(verbatim: "Saved")
+                    .font(.system(size: labelSize))
                     .lineLimit(1)
+                    .hidden()
+                    .frame(width: labelSize + 2)
+                    .overlay {
+                        Image(systemName: isSelected ? MyTabInfo.symbol + ".fill" : MyTabInfo.symbol)
+                            .font(.system(size: labelSize, weight: isSelected ? .semibold : .regular))
+                    }
                 if unread > 0 {
                     Text(unread > 99 ? "99+" : "\(unread)")
                         .font(.system(size: 10, weight: .bold).monospacedDigit())
@@ -41,6 +49,7 @@ struct MyTab: View {
             .fixedSize()
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(unread > 0 ? "\(MyTabInfo.label), 확인 안 한 멘션 \(unread)건" : MyTabInfo.label)
         .help(unread > 0
               ? "나를 부른 글 · 내가 한 일 — 확인 안 한 멘션 \(unread)건 (⌘4)"
               : "나를 부른 글 · 내가 한 일 (⌘4)")
