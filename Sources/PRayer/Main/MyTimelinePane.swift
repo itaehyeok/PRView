@@ -3,7 +3,7 @@ import AppKit
 import PRayerCore
 
 /// My 탭의 목록 — 나를 부른 글과 내가 한 일을 한 줄기로, 날마다 묶어서(시안 A, 2026-12-21 사용자 결정).
-/// 늘 둘 다 본다(위 칩은 12-21 에 뺐다). 멘션 줄은 앞자리 아바타와 시각 옆 @me 칩으로 가른다(MentionRow, 시안 H).
+/// 늘 둘 다 본다(위 칩은 12-21 에 뺐다). 멘션 줄은 앞자리 진한 남색 @ 와 남색 "Mention" 으로 가른다(MentionRow).
 /// 같은 PR 에서 두 번 했으면 두 줄이다. 줄을 누르면 그 PR 의 개요 탭에서 그 글로 간다.
 struct MyTimelinePane: View {
     @Environment(AppModel.self) private var model
@@ -121,14 +121,52 @@ struct MyTimelineHoverBackground: ViewModifier {
     }
 }
 
-/// 한 줄기 줄의 앞자리 — 확인 안 함 점 자리를 내가 한 일 줄도 비워 두어, 아바타·아이콘과 글이 두 줄에서 같은 세로줄에 선다.
+/// 한 줄기 줄의 앞자리 — 확인 안 함 점 자리를 내가 한 일 줄도 비워 두어, 아이콘과 글이 두 줄에서 같은 세로줄에 선다.
 enum MyTimelineRowLayout {
     static let dotSlot: CGFloat = 6
     static let spacing: CGFloat = 6
     static let leading: CGFloat = 8
 }
 
-/// 내가 한 일 한 줄 — 한 일·자리·시각, 어느 PR, 내가 쓴 글의 첫머리. 멘션 줄과 같이 바탕은 칠하지 않는다.
+/// 한 줄기 줄 하나의 모양 — 두 줄(시안 C, 2026-12-21 사용자 결정). 첫 줄은 PR 제목(앞의 [..] 태그는 뗀다)·#번호·시각,
+/// 둘째 줄은 무슨 일인지 한마디(멘션 "Mention" · 내 줄 "Approved"), 일마다 색이 다르다.
+/// 예전엔 세 줄이었다 — 한 일 옆 자리(코드 코멘트 · 파일:줄), 머지됨 칩, 글 첫머리 두 줄까지. 사용자가 "한 셀에 내용이 너무
+/// 많다"고 해 뺐다. 글 첫머리는 마우스를 올리면 뜨고(help), 나머지는 누르면 오른쪽 상세에서 본다.
+struct MyTimelineRowBody<Lead: View, Detail: View>: View {
+    @Environment(AppModel.self) private var model
+    let title: String
+    let number: Int
+    let at: Date
+    @ViewBuilder let lead: Lead
+    @ViewBuilder let detail: Detail
+
+    var body: some View {
+        HStack(alignment: .top, spacing: MyTimelineRowLayout.spacing) {
+            lead
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(PRTitleTags.stripped(title))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(verbatim: "#\(number)")
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                    Spacer(minLength: 6)
+                    Text(at.formatted(date: .omitted, time: .shortened))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
+                .font(model.fonts.ui(delta: -1))
+                detail
+                    .font(.caption)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+/// 내가 한 일 한 줄 — 어느 PR 에 무엇을 했나(Approved · Commented …). 멘션 줄과 같이 바탕은 칠하지 않는다.
 struct MyActivityRow: View {
     @Environment(AppModel.self) private var model
     let record: ActivityRecord
@@ -137,7 +175,7 @@ struct MyActivityRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: MyTimelineRowLayout.spacing) {
+            MyTimelineRowBody(title: record.prTitle, number: record.prNumber, at: record.at) {
                 Color.clear
                     .frame(width: MyTimelineRowLayout.dotSlot, height: 6)
                 Image(systemName: style.symbol)
@@ -145,46 +183,14 @@ struct MyActivityRow: View {
                     .foregroundStyle(style.color)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(style.color.opacity(0.15)))
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Text(style.label)
-                            .font(model.fonts.ui(delta: -1, weight: .semibold))
-                            .lineLimit(1)
-                        if let place = placeLabel {
-                            Text(place)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        Spacer(minLength: 6)
-                        Text(record.at.formatted(date: .omitted, time: .shortened))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 5) {
-                        Text(verbatim: "#\(record.prNumber)")
-                            .foregroundStyle(.secondary)
-                        Text(record.prTitle)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        if let state = MentionRow.DoneState(prState: record.prState) {
-                            state.chip
-                        }
-                    }
-                    .font(model.fonts.ui(delta: -1))
-                    if !record.excerpt.isEmpty {
-                        Text(record.excerpt)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+            } detail: {
+                Text(style.label)
+                    .fontWeight(.medium)
+                    .foregroundStyle(style.color)
             }
             .padding(.leading, MyTimelineRowLayout.leading)
             .padding(.trailing, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(MyTimelineHoverBackground())
             .overlay {
@@ -194,7 +200,7 @@ struct MyActivityRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("이 리뷰·코멘트로 가기")
+        .help(record.excerpt.isEmpty ? "이 리뷰·코멘트로 가기" : record.excerpt)
         .contextMenu {
             Button {
                 if let url = MyTimelinePane.githubURL(prKey: record.prKey, host: model.settings.githubHost) {
@@ -216,30 +222,10 @@ struct MyActivityRow: View {
         switch record.action {
         case .approved: return Style(label: "Approved", symbol: "checkmark", color: .green)
         case .changesRequested: return Style(label: "Changes requested", symbol: "exclamationmark", color: .orange)
-        case .commented, .comment: return Style(label: "Commented", symbol: "text.bubble", color: .secondary)
+        // 셋(Approved 초록 · Commented 파랑 · 멘션 남색)이 서로 다른 색이다(2026-12-21 사용자 결정). 파랑은 목록 행
+        // "You commented" 칩과 같은 색.
+        case .commented, .comment: return Style(label: "Commented", symbol: "text.bubble", color: .blue)
         case .dismissed: return Style(label: "Dismissed", symbol: "xmark", color: .secondary)
-        }
-    }
-
-    /// 한 일 옆의 자리 — 어디에 무엇을 남겼나.
-    private var placeLabel: String? {
-        let file = record.path.map { ($0 as NSString).lastPathComponent }
-        let spot = file.map { name in record.line.map { "\(name):\($0)" } ?? name }
-        let code: String? = {
-            guard record.codeComments > 0 else { return nil }
-            if record.isReply { return record.codeComments == 1 ? "코드 답글" : "코드 답글 \(record.codeComments)" }
-            return record.codeComments == 1 ? "코드 코멘트" : "코드 코멘트 \(record.codeComments)"
-        }()
-        switch record.action {
-        case .comment:
-            return "개요 코멘트"
-        case .dismissed:
-            return "무효가 된 리뷰"
-        case .commented where record.excerpt.isEmpty == false && code == nil:
-            return "리뷰"
-        default:
-            guard let code else { return nil }
-            return [code, spot].compactMap { $0 }.joined(separator: " · ")
         }
     }
 }
