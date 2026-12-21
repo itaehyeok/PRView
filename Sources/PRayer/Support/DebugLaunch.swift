@@ -29,6 +29,8 @@ import PRayerCore
 /// - `PRAYER_DEBUG_SCROLL_SWEEP=pt` — 고른 PR 을 띄우고 6초 뒤 변경 파일 탭의 diff 를 그 pt 씩 위아래로 훑는다.
 ///   메인 스레드가 멈추면 그 스크롤 위치를 로그에 남긴다(`DebugScrollSweep`). `PRAYER_DEBUG_FOLLOW` 와 같이 준다.
 ///   `PRAYER_DEBUG_SWEEP_TOGGLE_KEY=횟수` 를 더 주면 한 칸마다 그 횟수만큼 키 창을 넘겼다 돌려받는다(다른 앱에 갔다 오는 것).
+/// - `PRAYER_DEBUG_LIST_SWEEP=pt` — My 탭 한 줄기 목록을 그 pt 씩 위아래로 훑는다(`DebugScrollSweep`, 목록이 그려지고 3초 뒤).
+///   `PRAYER_DEBUG_PRESS_TAB=mentions:3` 과 같이 준다. `PRAYER_DEBUG_SWEEP_TOGGLE_KEY` 도 같이 쓸 수 있다.
 /// - `PRAYER_DEBUG_DIFF_FILE=경로 끝` — 변경 파일 탭이 처음 열 파일을 그 경로로 끝나는 파일로 고른다
 ///   (`PRAYER_DEBUG_DETAIL_TAB=diff` 와 같이 준다). 큰 파일을 그리는 시간을 스윕으로 잴 때 쓴다.
 ///
@@ -219,6 +221,7 @@ enum DebugLaunch {
     static var rowCloning: Bool { value("PRAYER_DEBUG_ROW_CLONE") == "1" }
     static var followIndex: Int? { value("PRAYER_DEBUG_FOLLOW").flatMap(Int.init) }
     static var scrollSweep: CGFloat? { value("PRAYER_DEBUG_SCROLL_SWEEP").flatMap(Double.init).map { CGFloat($0) } }
+    static var listSweep: CGFloat? { value("PRAYER_DEBUG_LIST_SWEEP").flatMap(Double.init).map { CGFloat($0) } }
     static var sweepKeyToggles: Int { value("PRAYER_DEBUG_SWEEP_TOGGLE_KEY").flatMap(Int.init) ?? 0 }
     static var diffFile: String? { value("PRAYER_DEBUG_DIFF_FILE") }
     /// `PRAYER_DEBUG_DIFF_DELAY=20` — 데모 모드에서 diff 를 그 초만큼 늦게 준다. 목록에서 리뷰를 누른 뒤 diff 를 받는 동안

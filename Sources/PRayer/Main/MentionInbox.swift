@@ -18,8 +18,6 @@ struct MentionRow: View {
     var isOpened = false
     let action: () -> Void
 
-    @State private var isHovering = false
-
     var body: some View {
         Button(action: action) {
             HStack(alignment: .top, spacing: MyTimelineRowLayout.spacing) {
@@ -67,10 +65,7 @@ struct MentionRow: View {
             .padding(.trailing, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isHovering ? Color.primary.opacity(0.05) : .clear)
-            }
+            .modifier(MyTimelineHoverBackground())
             .overlay {
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(isOpened ? Color.accentColor.opacity(0.35) : .clear, lineWidth: 1)
@@ -78,7 +73,6 @@ struct MentionRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
         .help("이 글로 가기")
         .contextMenu {
             if record.isRead {

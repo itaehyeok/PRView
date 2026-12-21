@@ -27,7 +27,13 @@ struct MyTimelinePane: View {
 
     private func list(_ items: [MyTimelineItem]) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2, pinnedViews: [.sectionHeaders]) {
+            // 지연 스택(LazyVStack)을 쓰지 않는다 — All 을 위아래로 스크롤하다 앱이 멈췄다(2026-12-21 실측: CPU 100%, 메인
+            // 스레드가 `GraphHost.flushTransactions` 안에서 `AllItemsPhaseMutation` → `LazySubviewPlacements` 배치를 끝없이
+            // 되풀이). PR 목록(PRListView, 10-30)·변경 파일 탭(DiffView `rowPageSize`, 10-21)이 겪은 것과 같은 순환이다.
+            // 멘션 줄과 내가 한 일 줄은 높이가 달라(글 첫머리 줄 수·코드 코멘트 자리) 지연 스택의 높이 추정이 훑을 때마다
+            // 바뀌었다(같은 목록이 6,691~9,105pt). 기록은 많아야 멘션 300 + 내가 한 일 500, 보통 수십 줄이라 다 그려도 된다.
+            // 그래서 날짜 머리는 위에 붙어 있지 않고 목록과 같이 올라간다(일반 스택에는 머리 고정이 없다).
+            VStack(alignment: .leading, spacing: 2) {
                 ForEach(MyTimeline.days(items), id: \.day) { group in
                     Section {
                         ForEach(group.items) { item in
@@ -40,6 +46,12 @@ struct MyTimelinePane: View {
                 }
             }
             .padding(.bottom, 6)
+        }
+        .task {
+            // `PRAYER_DEBUG_LIST_SWEEP`(DebugLaunch) — 이 목록을 위아래로 훑어 레이아웃 루프에 걸리는지 본다. 배포판은 늘 nil.
+            if let step = DebugLaunch.listSweep {
+                await DebugScrollSweep.run(step: step, keyToggles: DebugLaunch.sweepKeyToggles, target: .list)
+            }
         }
     }
 
@@ -118,6 +130,21 @@ struct MyTimelinePane: View {
     }
 }
 
+/// 한 줄기 줄의 마우스 올림 바탕. 올림 상태를 이 수식어만 들고 있어, 스크롤하며 커서 아래로 줄이 지나가도 줄 본문은
+/// 다시 돌지 않는다 — 일반 스택(VStack)에서는 줄 본문이 다시 돌면 목록 전체를 다시 잰다(PR 목록 `HoverReveal` 과 같은 까닭).
+struct MyTimelineHoverBackground: ViewModifier {
+    @State private var isHovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isHovering ? Color.primary.opacity(0.05) : .clear)
+            }
+            .onHover { isHovering = $0 }
+    }
+}
+
 /// 한 줄기 줄의 앞자리 — 확인 안 함 점 자리를 내가 한 일 줄도 비워 두어, 아바타·아이콘과 글이 두 줄에서 같은 세로줄에 선다.
 enum MyTimelineRowLayout {
     static let dotSlot: CGFloat = 6
@@ -131,8 +158,6 @@ struct MyActivityRow: View {
     let record: ActivityRecord
     var isOpened = false
     let action: () -> Void
-
-    @State private var isHovering = false
 
     var body: some View {
         Button(action: action) {
@@ -185,10 +210,7 @@ struct MyActivityRow: View {
             .padding(.trailing, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isHovering ? Color.primary.opacity(0.05) : .clear)
-            }
+            .modifier(MyTimelineHoverBackground())
             .overlay {
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(isOpened ? Color.accentColor.opacity(0.35) : .clear, lineWidth: 1)
@@ -196,7 +218,6 @@ struct MyActivityRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
         .help("이 리뷰·코멘트로 가기")
         .contextMenu {
             Button {

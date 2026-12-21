@@ -2,6 +2,7 @@ import AppKit
 import PRayerCore
 
 /// `PRAYER_DEBUG_SCROLL_SWEEP=pt`(DebugLaunch) — 변경 파일 탭의 diff 를 그 pt 씩 맨 위 → 맨 아래 → 맨 위로 훑는다.
+/// `PRAYER_DEBUG_LIST_SWEEP=pt` 는 같은 일을 왼쪽 목록(My 탭 한 줄기)에 한다.
 /// 메인 스레드가 0.25초 넘게 막히면 그 시간을, 3초 넘게 답하지 않으면 그때의 스크롤 위치를 로그(`debug`)에 남긴다.
 ///
 /// 지연 스택(LazyVStack)의 레이아웃 무한 루프는 **특정 스크롤 위치에서만** 걸린다(2026-10-21 실측: 같은 화면을
@@ -12,17 +13,25 @@ enum DebugScrollSweep {
     /// - Parameter keyToggles: 한 칸 움직일 때마다 키 창을 화면 밖 패널로 넘겼다 돌려받는 횟수(0 이면 안 한다).
     ///   창이 키를 잃고 얻을 때 AppKit 컨트롤이 모양을 다시 정하는데, 그 무효화가 지연 스택의 배치 도중에 끼면 같은
     ///   배치로 다시 들어간다(cmux #8224 가 같은 스택으로 겪은 것). 사용자가 다른 앱으로 갔다 오는 것을 흉내 낸다.
-    static func run(step: CGFloat, keyToggles: Int) async {
+    enum Target {
+        /// 창 오른쪽의 변경 파일 탭 diff.
+        case diff
+        /// 창 왼쪽의 목록.
+        case list
+    }
+
+    static func run(step: CGFloat, keyToggles: Int, target: Target = .diff) async {
         // 감시는 변경 파일 탭이 열리기 전부터 돌린다 — 파일을 처음 그리는 동안 막힌 시간도 잰다(큰 파일 확인용).
         let watchdog = HangWatchdog()
         watchdog.start()
         defer { watchdog.stop() }
         // 따라가기(2초 뒤)나 파일 고르기가 변경 파일 탭을 열고 그 줄로 스크롤한 다음에 훑는다.
-        try? await Task.sleep(for: .seconds(6))
+        // 목록은 탭을 누른 뒤(PRAYER_DEBUG_PRESS_TAB) 그려진 다음이면 된다.
+        try? await Task.sleep(for: .seconds(target == .diff ? 6 : 3))
 
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.title == AppInfo.displayName }) ?? NSApp.mainWindow,
-              let root = window.contentView, let scrollView = diffScrollView(in: root) else {
-            Log.info("스윕: diff 스크롤뷰를 못 찾음", "debug")
+              let root = window.contentView, let scrollView = scrollView(target, in: root) else {
+            Log.info("스윕: \(target == .diff ? "diff" : "목록") 스크롤뷰를 못 찾음", "debug")
             return
         }
         let clip = scrollView.contentView
@@ -55,18 +64,21 @@ enum DebugScrollSweep {
         Log.info("스윕 끝", "debug")
     }
 
-    /// 창에서 가장 오른쪽에 있는 큰 스크롤뷰가 diff 다(왼쪽부터 PR 목록 · 파일 트리 · diff).
+    /// 창에서 가장 오른쪽에 있는 큰 스크롤뷰가 diff 고, 가장 왼쪽이 목록이다(왼쪽부터 PR 목록 · 파일 트리 · diff).
     /// 코드 코멘트 카드 안의 입력칸도 NSScrollView 라 높이로 거른다.
-    private static func diffScrollView(in root: NSView) -> NSScrollView? {
+    private static func scrollView(_ target: Target, in root: NSView) -> NSScrollView? {
         var found: [NSScrollView] = []
         func walk(_ view: NSView) {
             if let scroll = view as? NSScrollView { found.append(scroll) }
             view.subviews.forEach(walk)
         }
         walk(root)
-        return found
-            .filter { $0.frame.height > 200 }
-            .max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        let tall = found.filter { $0.frame.height > 200 }
+        let minX = { (view: NSScrollView) in view.convert(view.bounds, to: nil).minX }
+        switch target {
+        case .diff: return tall.max { minX($0) < minX($1) }
+        case .list: return tall.min { minX($0) < minX($1) }
+        }
     }
 }
 
