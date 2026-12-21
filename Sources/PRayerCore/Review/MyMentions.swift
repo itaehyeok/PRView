@@ -43,6 +43,17 @@ public enum MyMentions {
         return "… " + plain[start...]
     }
 
+    /// 글을 마크다운 블록(`MarkdownParser.blocks`)으로 나눴을 때 나를 처음 부른 블록의 자리. 멘션 줄을 눌러 그 글로 왔을 때
+    /// 이 문단으로 스크롤하고 이 문단만 깜빡인다(MarkdownText, 2026-12-21 사용자 결정). 코드 블록 안은 보지 않는다.
+    /// 못 찾으면 nil — 화면은 글 상자째 깜빡인다.
+    public static func firstMentionBlockIndex(in text: String, viewer: String?) -> Int? {
+        guard mentions(text, viewer: viewer) else { return nil }
+        return MarkdownParser.blocks(from: text).firstIndex { block in
+            if case .code = block.kind { return false }
+            return mentions(block.text, viewer: viewer)
+        }
+    }
+
     /// 대화 한 줄에서 나를 부른 첫 글. 스레드는 답글까지 본다. 내가 쓴 글·커밋은 보지 않는다.
     public static func firstMentioningBody(in entry: PRTimelineEntry, viewer: String?) -> String? {
         guard let viewer, !viewer.isEmpty else { return nil }

@@ -106,12 +106,13 @@ extension AppModel {
     // MARK: - 찾아가기·확인
 
     /// @me 탭의 줄·멘션 알림 — 그 PR 을 고르고 개요 탭의 그 글로 간다. 지금 탭 목록에 없는 PR(닫힘·다른 탭)이면 받아 온다.
-    func openMention(prKey: String, entryID: String) {
+    /// `replyID` 를 주면 스레드 안의 그 글로 간다(`MentionRecord.replyID`).
+    func openMention(prKey: String, entryID: String, replyID: String? = nil) {
         markMentionsRead(prKey: prKey, entryID: entryID)
         select(prKey: prKey) { [weak self] in
             guard let self, self.selectedPRID == prKey else { return }
             self.detailTab = .overview
-            self.mentionJump = MentionJump(prID: prKey, entryID: entryID)
+            self.mentionJump = MentionJump(prID: prKey, entryID: entryID, replyID: replyID)
         }
     }
 

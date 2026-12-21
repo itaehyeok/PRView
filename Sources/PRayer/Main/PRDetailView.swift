@@ -340,6 +340,8 @@ struct OverviewTab: View {
     @State private var arrivalID: String?
     @State private var arrivalLevel = 0.0
     @State private var arrivalTask: Task<Void, Never>?
+    /// 나를 부른 문단으로 옮겨 오는 중인 글 — 그 글의 그 문단만 깜빡인다(MentionParagraphFocus). 진하기는 `arrivalLevel` 을 같이 쓴다.
+    @State private var paragraphFocus: ParagraphTarget?
     /// 대화 머리의 "@me N" 을 누를 때마다 다음 멘션으로 — 지금 몇 번째에 있나.
     @State private var mentionCursor = -1
     /// 다 본 답글 칩으로 옮겨 온 답글(`MyCommentReply.id`). 그 스레드가 다 펼쳐지고 그 글에 옅은 파랑이 깔린다(ThreadCard).
@@ -362,6 +364,7 @@ struct OverviewTab: View {
             .task(id: pr.id) {
                 mentionCursor = -1
                 replyFocusID = nil
+                paragraphFocus = nil
                 // 확인용으로 띄울 때는 커밋까지 다 펼친다(전체 펼치기 버튼과 달리).
                 if DebugLaunch.expandAll { expanded = keys.union(entries.filter(TimelineRow.isCollapsible).map(\.id)) }
             }
@@ -389,7 +392,9 @@ struct OverviewTab: View {
                 guard let jump, jump.prID == pr.id else { return }
                 model.mentionJump = nil
                 if let index = mentionEntryIDs(entries).firstIndex(of: jump.entryID) { mentionCursor = index }
-                focusMention(jump.entryID, proxy: proxy, flashesBox: true)
+                // 나를 부른 글이면 그 문단으로, 내가 한 일(@ 없음)이거나 문단을 못 찾으면 글 상자째.
+                let paragraph = jump.isMention ? paragraphTarget(jump.entryID, replyID: jump.replyID, in: entries) : nil
+                focusMention(jump.entryID, proxy: proxy, flashesBox: paragraph == nil, paragraph: paragraph)
             }
         }
     }
@@ -404,16 +409,21 @@ struct OverviewTab: View {
     /// 깜빡인 뒤 평소 형광펜으로 둔다. 예전엔 상자에 @me 색 테두리를 두르고 상자 전체를 깜빡였는데, 글 전체가 칠해져 어디가
     /// 나를 부른 자리인지 오히려 묻혔다(2026-11-05 사용자 결정 — 멘션만).
     ///
-    /// `flashesBox` — 다른 곳(My 탭 줄 · 목록 행 @me)에서 눌러 왔으면 글 상자도 옅은 파랑으로 두 번 천천히 깜빡인다
-    /// (ArrivalFlash, 2026-12-21 사용자 결정). @ 가 없는 내 리뷰·코멘트로 올 때도 어디로 왔는지 보이게. 대화 머리 "@me N" 으로
-    /// 같은 화면 안에서 옮겨 다닐 때는 예전처럼 형광펜만 깜빡인다.
-    private func focusMention(_ entryID: String, proxy: ScrollViewProxy, flashesBox: Bool = false) {
+    /// 다른 곳에서 눌러 왔으면 어디로 왔는지 보이게 옅은 파랑으로 두 번 천천히 깜빡인다(ArrivalFlash, 2026-12-21 사용자 결정).
+    /// - `paragraph` — 나를 부른 글이면 스레드·글 맨 위가 아니라 그 문단으로 밀고 그 문단만 깜빡인다(MentionParagraphFocus).
+    ///   스레드 답글이 불렀는데 스레드 맨 위로 가 상자 전체가 깜빡이면, 정작 부른 글이 화면 아래에 있었다(사용자 지적).
+    ///   대화 머리 "@me N" 으로 옮겨 다닐 때도 같다.
+    /// - `flashesBox` — 내가 한 일(My 탭의 Approved · Commented)처럼 @ 가 없는 글로 오면 글 상자째 깜빡인다.
+    private func focusMention(_ entryID: String, proxy: ScrollViewProxy, flashesBox: Bool = false,
+                              paragraph: ParagraphTarget? = nil) {
         mentionFocusTask?.cancel()
         arrivalTask?.cancel()
         mentionLit = false
         mentionFocusID = nil
         arrivalLevel = 0
         arrivalID = nil
+        // 문단에 스크롤 자리를 단다 — 상자를 펼치면서 같이 그려져, 아래에서 밀 때 이미 있다.
+        paragraphFocus = paragraph
         // 접힌 상자는 미리보기 한 줄뿐이라 펼쳐야 형광펜이 보인다. 펼치는 애니메이션은 걸지 않는다 — 높이가 느는 동안
         // 밀면 갈 자리가 움직여 엉뚱한 데 선다.
         expanded.insert(entryID)
@@ -422,11 +432,15 @@ struct OverviewTab: View {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             withAnimation(.smooth(duration: 0.35)) {
-                proxy.scrollTo(entryID, anchor: UnitPoint(x: 0.5, y: 0.3))
+                proxy.scrollTo(paragraph == nil ? entryID : MentionParagraphFocus.anchorID, anchor: UnitPoint(x: 0.5, y: 0.3))
             }
             try? await Task.sleep(for: .milliseconds(380))
             guard !Task.isCancelled else { return }
-            if flashesBox { arrivalTask = Task { await flashArrival(entryID) } }
+            if paragraph != nil {
+                arrivalTask = Task { await flashArrival(nil) }
+            } else if flashesBox {
+                arrivalTask = Task { await flashArrival(entryID) }
+            }
             mentionFocusID = entryID
             for _ in 0..<4 {
                 withAnimation(.easeInOut(duration: 0.22)) { mentionLit.toggle() }
@@ -438,8 +452,9 @@ struct OverviewTab: View {
         }
     }
 
-    /// 옮겨 온 글 상자를 두 번 켜고 끈다(ArrivalFlash.steps, 2.8초). 멘션 형광펜 깜빡임과 같이 돈다.
-    private func flashArrival(_ entryID: String) async {
+    /// 옮겨 온 글 상자(`entryID`) 또는 나를 부른 문단(`paragraphFocus`, 이때 `entryID` 는 nil)을 두 번 켜고 끈다
+    /// (ArrivalFlash.steps, 2.8초). 멘션 형광펜 깜빡임과 같이 돈다.
+    private func flashArrival(_ entryID: String?) async {
         arrivalID = entryID
         for step in ArrivalFlash.steps {
             withAnimation(.easeInOut(duration: step.seconds)) { arrivalLevel = step.level }
@@ -448,13 +463,56 @@ struct OverviewTab: View {
         }
         arrivalLevel = 0
         arrivalID = nil
+        paragraphFocus = nil
+    }
+
+    /// 나를 부른 문단이 있는 글 — 스레드면 그 안의 글(`replyID`, 없으면 남이 나를 부른 첫 글). 그 글에서 문단을 못 찾으면 nil.
+    private func paragraphTarget(_ entryID: String, replyID: String?, in entries: [PRTimelineEntry]) -> ParagraphTarget? {
+        let viewer = model.githubAccount?.login
+        var reply: String?
+        let text: String?
+        if entryID == Self.bodyKey {
+            text = pr.bodyText
+        } else {
+            switch entries.first(where: { $0.id == entryID }) {
+            case .thread(let thread, _):
+                let me = viewer?.lowercased()
+                let target = thread.comments.first { comment in
+                    if let replyID { return "\(thread.id)|\(MyCommentReplies.key(comment))" == replyID }
+                    return comment.author.lowercased() != me && MyMentions.mentions(comment.body, viewer: viewer)
+                }
+                reply = target.map { "\(thread.id)|\(MyCommentReplies.key($0))" }
+                text = target?.body
+            case .review(let review):
+                text = review.body
+            case .comment(let comment):
+                text = comment.body
+            case .commit, nil:
+                text = nil
+            }
+        }
+        guard let text, MyMentions.firstMentionBlockIndex(in: text, viewer: viewer) != nil else { return nil }
+        return ParagraphTarget(entryID: entryID, replyID: reply)
+    }
+
+    /// 나를 부른 문단이 있는 글(`paragraphTarget`).
+    private struct ParagraphTarget: Equatable {
+        let entryID: String
+        let replyID: String?
+    }
+
+    /// 그 글에 넘길 문단 깜빡임. 다른 글에는 nil.
+    private func paragraphFocus(for entryID: String) -> MentionParagraphFocus? {
+        guard let paragraphFocus, paragraphFocus.entryID == entryID else { return nil }
+        return MentionParagraphFocus(replyID: paragraphFocus.replyID, level: arrivalLevel)
     }
 
     /// 대화 머리의 "@me N" — 누를 때마다 다음 멘션으로, 끝에서는 처음으로 돈다.
-    private func focusNextMention(_ ids: [String], proxy: ScrollViewProxy) {
+    private func focusNextMention(_ ids: [String], entries: [PRTimelineEntry], proxy: ScrollViewProxy) {
         guard !ids.isEmpty else { return }
         mentionCursor = (mentionCursor + 1) % ids.count
-        focusMention(ids[mentionCursor], proxy: proxy)
+        let id = ids[mentionCursor]
+        focusMention(id, proxy: proxy, paragraph: paragraphTarget(id, replyID: nil, in: entries))
     }
 
     /// 새 답글이 온 내 스레드 가운데 대화에서 먼저 나오는 것의 "새 답글" 줄로 간다. 화면 위쪽 3할 쯤에 둬 그 위의 내
@@ -662,6 +720,7 @@ struct OverviewTab: View {
         // 목록 활동 줄의 본문 @me 로 올 때 이 id 로 밀고(focusMention), 본문 안의 멘션 형광펜만 깜빡인다.
         .id(Self.bodyKey)
         .environment(\.mentionPulse, mentionFocusID == Self.bodyKey && mentionLit ? 1 : 0)
+        .environment(\.mentionParagraph, paragraphFocus(for: Self.bodyKey))
         .arrivalFlash(arrivalID == Self.bodyKey ? arrivalLevel : 0, cornerRadius: 10)
     }
 
@@ -703,7 +762,7 @@ struct OverviewTab: View {
                 if !mentionIDs.isEmpty {
                     MentionButton(title: "\(MentionStyle.label) \(mentionIDs.count)", systemImage: "arrow.down",
                                   help: "나를 멘션한 글 \(mentionIDs.count)건 — 누를 때마다 다음 글로 갑니다") {
-                        focusNextMention(mentionIDs, proxy: proxy)
+                        focusNextMention(mentionIDs, entries: entries, proxy: proxy)
                         model.recordUsage(.mentionNext)
                     }
                 }
@@ -723,6 +782,7 @@ struct OverviewTab: View {
                             .id(entry.id)
                             .environment(\.mentionPulse, mentionFocusID == entry.id && mentionLit ? 1 : 0)
                             .environment(\.arrivalFlash, arrivalID == entry.id ? arrivalLevel : 0)
+                            .environment(\.mentionParagraph, paragraphFocus(for: entry.id))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1150,6 +1210,7 @@ struct TimelineRow: View {
                 MarkdownText(text: review.body)
                 ConversationReplyFooter(target: .quote(entryID: entry.id, author: review.author, body: review.body),
                                         explain: nil, pr: pr)
+                    .environment(\.mentionParagraph, nil)
             }
             .padding(.top, 2)
         case .comment(let comment):
@@ -1157,6 +1218,7 @@ struct TimelineRow: View {
                 MarkdownText(text: comment.body)
                 ConversationReplyFooter(target: .quote(entryID: entry.id, author: comment.author, body: comment.body),
                                         explain: ExplainTarget(comment: comment), pr: pr)
+                    .environment(\.mentionParagraph, nil)
             }
             .padding(.top, 2)
         case .thread(let thread, _):
@@ -1990,6 +2052,8 @@ struct ThreadCard: View {
     var freshKeys: Set<String> = []
     /// 다 본 답글 칩으로 옮겨 온 답글(`MyCommentReply.id`, OverviewTab). 이 스레드 글이면 그 글로 스크롤할 자리를 단다.
     @Environment(\.replyFocusID) private var replyFocusID
+    /// 나를 부른 문단으로 옮겨 오는 중(PRDetailView.focusMention). 이 스레드의 그 글에만 다시 넘긴다.
+    @Environment(\.mentionParagraph) private var mentionParagraph
     @State private var expanded = false
 
     /// 다 본 답글 칩이 스크롤해 갈 자리(OverviewTab.scrollToLatestReply).
@@ -2008,10 +2072,21 @@ struct ThreadCard: View {
         return freshKeys.contains(key) || key == focusKey
     }
 
+    /// 나를 불러서 옮겨 온 글(`MentionParagraphFocus.replyID`).
+    private func isMentionTarget(_ comment: ReviewThreadComment) -> Bool {
+        guard let replyID = mentionParagraph?.replyID else { return false }
+        return replyID == "\(thread.id)|\(MyCommentReplies.key(comment))"
+    }
+
+    /// 그 글에만 문단 깜빡임을 넘긴다 — 다른 글이 나를 불렀어도 그 문단에는 스크롤 자리를 달지 않는다.
+    private func paragraphFocus(for comment: ReviewThreadComment) -> MentionParagraphFocus? {
+        isMentionTarget(comment) ? mentionParagraph : nil
+    }
+
     /// 새 답글이 앞 세 글 밖에 있으면 다 펼친다 — 새 답글을 보러 열었는데 "더 보기" 뒤에 숨어 있으면 안 된다.
-    /// 다 본 칩으로 옮겨 온 글도 같다.
+    /// 다 본 칩으로 옮겨 온 글, 나를 불러서 옮겨 온 글도 같다.
     private var freshBeyondFold: Bool {
-        thread.comments.dropFirst(3).contains(where: isMarked)
+        thread.comments.dropFirst(3).contains { isMarked($0) || isMentionTarget($0) }
     }
 
     private var showsAll: Bool { expanded || freshBeyondFold }
@@ -2032,6 +2107,7 @@ struct ThreadCard: View {
                     MarkdownText(text: comment.body)
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .environment(\.mentionParagraph, paragraphFocus(for: comment))
                 } else {
                     if index == firstFreshIndex {
                         NewRepliesDivider()
@@ -2040,6 +2116,7 @@ struct ThreadCard: View {
                         Divider()
                     }
                     CommentBubble(comment: comment, isReply: true)
+                        .environment(\.mentionParagraph, paragraphFocus(for: comment))
                         .background(Color.accentColor.opacity(isMarked(comment) ? 0.05 : 0))
                         // 다 본 답글 칩이 이 글로 스크롤한다(OverviewTab.scrollToLatestReply) — 키는 `MyCommentReply.id` 와 같은 꼴.
                         .id(Self.replyAnchorID("\(thread.id)|\(MyCommentReplies.key(comment))"))
@@ -2059,6 +2136,7 @@ struct ThreadCard: View {
                 // "쉽게 설명 · 답글" 줄. 답글은 이 스레드에 그대로 붙는다(ConversationReply).
                 ConversationReplyFooter(target: .thread(id: thread.id), explain: ExplainTarget(thread: thread), pr: pr)
                     .padding(.vertical, 6)
+                    .environment(\.mentionParagraph, nil)
             }
         }
     }

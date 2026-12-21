@@ -81,7 +81,7 @@ extension AppModel {
         select(prKey: record.prKey) { [weak self] in
             guard let self, self.selectedPRID == record.prKey else { return }
             self.detailTab = .overview
-            self.mentionJump = MentionJump(prID: record.prKey, entryID: record.entryID)
+            self.mentionJump = MentionJump(prID: record.prKey, entryID: record.entryID, isMention: false)
         }
     }
 

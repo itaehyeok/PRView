@@ -6,6 +6,8 @@ import PRayerCore
 struct MarkdownText: View {
     @Environment(AppModel.self) private var model
     @Environment(\.codeLinks) private var codeLinks
+    /// 나를 부른 문단으로 옮겨 오는 중(PRDetailView.focusMention). 그 문단에 스크롤 자리를 달고 깜빡인다.
+    @Environment(\.mentionParagraph) private var mentionParagraph
     let text: String
     /// 지정하지 않으면 설정의 코멘트 폰트를 쓴다.
     var baseFont: Font?
@@ -36,9 +38,11 @@ struct MarkdownText: View {
 
     var body: some View {
         let blocks = MarkdownParser.blocks(from: text)
+        let focusIndex = mentionParagraph == nil
+            ? nil : MyMentions.firstMentionBlockIndex(in: text, viewer: model.githubAccount?.login)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks.indices, id: \.self) { index in
-                view(for: blocks[index])
+                mentionFocusable(view(for: blocks[index]), isFocused: index == focusIndex)
                     .padding(.top, index == 0 ? 0 : gap(after: blocks[index - 1].kind, before: blocks[index].kind))
             }
         }
@@ -53,6 +57,19 @@ struct MarkdownText: View {
                 return
             }
             await model.loadDiff(for: codeLinks.pr)
+        }
+    }
+
+    /// 나를 부른 문단이면 스크롤 자리를 달고 옅은 파랑으로 깜빡인다. 칠하는 자리는 글 폭 끝까지, 글자보다 조금 넓게.
+    @ViewBuilder
+    private func mentionFocusable(_ content: some View, isFocused: Bool) -> some View {
+        if isFocused, let focus = mentionParagraph {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .arrivalFlash(focus.level, cornerRadius: 6, inset: EdgeInsets(top: -3, leading: -6, bottom: -3, trailing: -6))
+                .id(MentionParagraphFocus.anchorID)
+        } else {
+            content
         }
     }
 

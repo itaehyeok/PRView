@@ -5,6 +5,11 @@ import PRayerCore
 struct MentionJump: Equatable {
     let prID: String
     let entryID: String
+    /// 스레드 안의 어느 글이 나를 불렀나(`MentionRecord.replyID`). 모르면 nil — 그 스레드에서 나를 부른 첫 글로 간다.
+    var replyID: String? = nil
+    /// 나를 부른 글로 가나. 그러면 그 문단으로 스크롤해 문단만 깜빡인다. 내가 한 일(My 탭의 Approved · Commented)로
+    /// 가면 false — @ 가 없으니 글 상자째 깜빡인다(PRDetailView.focusMention).
+    var isMention = true
 }
 
 /// 나를 부른 글(MyMentions)로 옮겨 가기.

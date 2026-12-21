@@ -65,7 +65,7 @@ struct MyTimelinePane: View {
             MentionRow(record: record, isOpened: item.id == openedID) {
                 openedID = item.id
                 model.recordUsage(.mentionsRowOpen)
-                model.openMention(prKey: record.prKey, entryID: record.entryID)
+                model.openMention(prKey: record.prKey, entryID: record.entryID, replyID: record.replyID)
             }
         case .activity(let record):
             MyActivityRow(record: record, isOpened: item.id == openedID) {

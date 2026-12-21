@@ -41,6 +41,21 @@ final class MyMentionsTests: XCTestCase {
         XCTAssertTrue(MyMentions.mentions("`@sam-lee` 말고 진짜로 @sam-lee 님", viewer: me))
     }
 
+    func testFirstMentionBlockIsTheParagraphThatCallsMe() {
+        let text = "첫 문단입니다.\n\n- 목록 하나\n- 목록 둘\n\n@\(me) 이 문단에서 부릅니다.\n\n@\(me) 또 부릅니다."
+        XCTAssertEqual(MyMentions.firstMentionBlockIndex(in: text, viewer: me), 3)
+    }
+
+    func testFirstMentionBlockSkipsCodeBlocks() {
+        let text = "```\n@\(me) 코드 안\n```\n\n끝에서 @\(me) 부릅니다."
+        XCTAssertEqual(MyMentions.firstMentionBlockIndex(in: text, viewer: me), 1)
+    }
+
+    func testFirstMentionBlockIsNilWithoutMention() {
+        XCTAssertNil(MyMentions.firstMentionBlockIndex(in: "@\(other) 만 부릅니다.", viewer: me))
+        XCTAssertNil(MyMentions.firstMentionBlockIndex(in: "`@\(me)`", viewer: me))
+    }
+
     func testNoViewerFindsNothing() {
         XCTAssertFalse(MyMentions.mentions("@sam-lee", viewer: nil))
         XCTAssertFalse(MyMentions.mentions("@sam-lee", viewer: ""))

@@ -445,7 +445,8 @@ struct DebugLaunchModifier: ViewModifier {
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(open.delay))
                     guard let records = model.mentionLog?.records, records.indices.contains(open.index) else { return }
-                    model.openMention(prKey: records[open.index].prKey, entryID: records[open.index].entryID)
+                    let record = records[open.index]
+                    model.openMention(prKey: record.prKey, entryID: record.entryID, replyID: record.replyID)
                 }
             }
             if let key = DebugLaunch.selectPR {
