@@ -885,8 +885,10 @@ struct PRRow: View {
                         .frame(width: 7, height: 7)
                         .help("승인 뒤 아직 안 본 소식이 있습니다 — 열면 사라집니다")
                 }
-                // 끝난 남의 PR 에 내가 한 일이 없으면 칩을 그리지 않는다(BadgeResult.showsChip).
-                if badge.showsChip {
+                // 끝난 PR 에는 칩을 그리지 않는다(2026-12-21 사용자 결정) — You commented·Non-blocker·My PR 같은 칩은 할 일이나
+                // 내 상태를 알리는데, 머지·닫힌 PR 에는 할 일이 없다. 그래서 끝난 행의 첫 줄은 번호로 시작하고, 내 PR 은
+                // 셋째 줄 작성자 자리 "by me" 알약(authorLabel)이 가른다.
+                if badge.showsChip, pr.isOpen {
                     BadgeChip(result: badge)
                         // Approve 칩은 이 배지 자리에서 뜬다(ApprovalFlight). 날 차례인 행만 적는다.
                         .anchorPreference(key: ApprovalFlightAnchorsKey.self, value: .bounds) { anchor in
@@ -1033,18 +1035,11 @@ struct PRRow: View {
         if model.settings.enabledRepos.count > 1, !density.showsRepoChip {
             RepoDot(name: pr.repo.name)
         }
-        HStack(spacing: 3) {
-            Text("by")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-            Text(model.settings.displayName(pr.author))
-                .font(model.fonts.ui(delta: -2, weight: .medium))
-        }
-        // 이름과 증감은 넉넉히 짧다. 줄바꿈되면 행 높이가 흔들리고 읽기도 어렵다
-        // (좁을 때 다섯 글자 이름이 두 줄로 접혔다).
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
-        .help(pr.author)
+        authorLabel
+            // 이름과 증감은 넉넉히 짧다. 줄바꿈되면 행 높이가 흔들리고 읽기도 어렵다
+            // (좁을 때 다섯 글자 이름이 두 줄로 접혔다).
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
         HStack(spacing: 3) {
             Text("+\(pr.additions)")
                 .foregroundStyle(.green)
@@ -1062,6 +1057,31 @@ struct PRRow: View {
         }
     }
 
+    /// 셋째 줄 맨 앞 작성자. 끝난 내 PR 은 진한 파랑 알약 "by me" 로 그린다(2026-12-21 사용자 결정, 시안 6) — 끝난 행은 첫 줄
+    /// 칩을 그리지 않아, 목록에서 내 PR 을 가르는 것이 이 자리 하나다. 색은 첫 줄 My PR 칩과 같은 강조색이다.
+    /// 열린 내 PR 은 첫 줄 My PR 칩이 맡아 이름 그대로 둔다.
+    @ViewBuilder
+    private var authorLabel: some View {
+        if pr.viewerDidAuthor, !pr.isOpen {
+            Text("by me")
+                .font(model.fonts.ui(delta: -2, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(Color.accentColor))
+                .help("내가 올린 PR (\(pr.author))")
+        } else {
+            HStack(spacing: 3) {
+                Text("by")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                Text(model.settings.displayName(pr.author))
+                    .font(model.fonts.ui(delta: -2, weight: .medium))
+            }
+            .help(pr.author)
+        }
+    }
+
     private struct StatusTag {
         let text: String
         let color: Color
@@ -1076,6 +1096,7 @@ struct PRRow: View {
     /// CI 실패 아이콘(✕)은 뺐다(사용자 결정) — 실패·취소는 상세의 개요 카드 CI 칸이 이름과 함께 말한다.
     ///
     /// "내 PR" 은 칩이 My PR 이면 빼고, 칩이 리뷰 결과(LGTM 등)를 말할 때만 남긴다 — 같은 말을 두 번 하지 않게.
+    /// 끝난 내 PR 은 칩이 없고 작성자 자리 "by me" 가 말하므로 붙이지 않는다.
     private func statusTags(badge: BadgeResult) -> [StatusTag] {
         var tags: [StatusTag] = []
         // 충돌은 열린 PR 에만 뜻이 있다 — 닫힌 PR 에도 GitHub 이 마지막 값(CONFLICTING)을 남겨, Closed 탭에서 빨간 칩이 상태처럼 보였다.
@@ -1086,7 +1107,7 @@ struct PRRow: View {
             tags.append(StatusTag(text: "Draft", color: .secondary))
         }
         if pr.viewerDidAuthor {
-            if badge.badge != .myPR {
+            if pr.isOpen, badge.badge != .myPR {
                 tags.append(StatusTag(text: "내 PR", color: .secondary))
             }
         } else if pr.viewerHasReviewRequest, pr.viewerRequestedAsCodeOwner != true, !pr.viewerHasSubmittedReview {

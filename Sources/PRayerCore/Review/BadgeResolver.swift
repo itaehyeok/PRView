@@ -210,7 +210,7 @@ public struct BadgeResult: Sendable, Equatable {
     /// 안 올린 초안의 지적 수(Blocker·Non-blocker 일 때만).
     public var findings: FindingCounts?
     /// 칩을 그리는가. 남의 PR 이 머지·닫혔는데 내가 한 일이 없으면 그리지 않는다 — 할 일이 없는데 Not reviewed 가
-    /// 붙어 있으면 놓친 일처럼 읽혔다. 그 PR 이 어떻게 됐는지는 행의 Merged·Closed 태그가 말한다.
+    /// 붙어 있으면 놓친 일처럼 읽혔다. 상세 화면이 이 값을 따른다 — 목록 행은 끝난 PR 이면 칩을 아예 그리지 않는다(PRRow).
     public var showsChip: Bool
 
     public init(badge: PRBadge, overlays: [PRBadgeOverlay] = [], followUp: PRBadgeFollowUp? = nil,
