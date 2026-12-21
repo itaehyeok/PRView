@@ -50,7 +50,7 @@ struct DevListResetButtons: View {
             Button("이 탭 비우기") { model.debugClearLists(all: false) }
                 .help("지금 탭의 지난 목록을 지우고 다시 받습니다")
             Button("모든 탭 비우기") { model.debugClearLists(all: true) }
-                .help("To review·Approved·All PRs 의 지난 목록을 모두 지우고 지금 탭을 다시 받습니다")
+                .help("Open·Closed 의 지난 목록을 모두 지우고 지금 탭을 다시 받습니다")
         }
         .buttonStyle(.borderless)
         .font(.system(size: 10.5))

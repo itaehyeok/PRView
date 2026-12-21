@@ -781,7 +781,7 @@ struct RepoConfigRow: View {
         let reason = config.approvalSource == .noCondition
             ? "GitHub 에 이 레포의 Approve 조건이 없습니다 — 머지할 때 Approve 를 요구하지 않습니다."
             : "GitHub 에서 Approve 조건을 읽지 못했습니다 — 브랜치 보호 규칙은 레포 관리자에게만 보이거나, 연결이 끊겼을 수 있습니다."
-        return reason + " 그래서 여기서 정한 수(처음에는 3명)가 차면 다 찬 것으로 봅니다. 팀 기준에 맞게 고치세요 — 실제보다 높으면 다 찬 PR 이 'To review' 에 남고, 낮으면 덜 찬 PR 이 'To review' 에서 빠집니다."
+        return reason + " 그래서 여기서 정한 수(처음에는 3명)가 차면 다 찬 것으로 봅니다. 팀 기준에 맞게 고치세요 — 실제보다 높으면 다 찬 PR 이 'Open' 탭에 남고, 낮으면 덜 찬 PR 이 'Open' 탭에서 빠집니다."
     }
 
     var body: some View {

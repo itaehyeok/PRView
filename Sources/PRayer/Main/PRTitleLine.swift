@@ -109,6 +109,13 @@ struct PRTitleLine: View {
     /// GitHub · Copy 한 묶음. 테두리 하나에 칸을 나눠 담아 두 버튼이 한 무리로 읽히게 한다.
     private var actionGroup: some View {
         HStack(spacing: 0) {
+            // Save — 누르면 Saved 탭에 넣고 뺀다(2026-12-18). 넣은 동안은 아이콘이 차고 "Saved" 로 바뀐다.
+            let saved = model.isSaved(pr)
+            TitleLineAction(symbol: saved ? "bookmark.fill" : "bookmark", label: saved ? "Saved" : "Save",
+                            help: saved ? "저장 취소 — Saved 탭에서 뺍니다" : "저장 — Saved 탭에 모읍니다",
+                            accessibilityName: saved ? "저장 취소" : "저장") {
+                model.toggleSaved(pr)
+            }
             TitleLineAction(symbol: "arrow.up.right.square", label: "GitHub",
                             help: "\(GitHubLink.title) — 이 PR 을 브라우저에서 엽니다",
                             accessibilityName: GitHubLink.title) {

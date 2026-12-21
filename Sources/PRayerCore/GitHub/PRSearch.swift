@@ -95,7 +95,7 @@ public struct PRSearchPlan: Equatable, Sendable {
         return "\(span) 이전 PR"
     }
 
-    /// 같은 결과를 다시 받지 않으려고 쓰는 열쇠. To review·Approved 는 같은 서버 결과를 쓴다(둘 다 기간 없음).
+    /// 같은 결과를 다시 받지 않으려고 쓰는 열쇠. Open·(예전)Approved 는 같은 서버 결과를 쓴다(둘 다 기간 없음).
     public static func cacheKey(search raw: String, scope: PRListScope, repos: [RepoID]) -> String {
         let span = scope.kind == .recentAll ? "older:\(scope.windowHours ?? 0)" : "all"
         let repoKey = repos.map { $0.full.lowercased() }.sorted().joined(separator: ",")

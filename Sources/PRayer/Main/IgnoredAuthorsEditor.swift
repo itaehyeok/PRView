@@ -28,7 +28,7 @@ struct IgnoredAuthorsEditor: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("PR 을 숨길 사람").font(.title3.bold())
-                Text("여기 넣은 사람이 올린 PR 은 'To review' 에서 빠집니다. 내가 올린 PR 은 영향받지 않습니다.")
+                Text("여기 넣은 사람이 올린 PR 은 'Open' 탭에서 빠집니다. 내가 올린 PR 은 영향받지 않습니다.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

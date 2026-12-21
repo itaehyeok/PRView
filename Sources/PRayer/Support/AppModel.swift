@@ -396,12 +396,45 @@ final class AppModel {
     }
     /// 상세 칸에 팀 통계를 보이는가(툴바 "통계").
     var showingTeamStats = false
-    /// 목록 칸에 PR 대신 나를 부른 글의 기록을 보이는가(탭 줄의 "@me", MentionListPane). 다른 탭을 누르면 꺼진다.
-    var showingMentions = false {
+    /// 목록 칸에 My 탭(나를 부른 글과 내가 한 일의 한 줄기, MyTabPane)을 보이는가. 다른 탭을 누르면 꺼진다.
+    /// 2026-12-18 탭 개편 전에는 "@me" 탭(멘션 기록만)이었고, 12-18 부터 My(My PRs · Mentions)였다. 12-21 에 My PRs 를
+    /// Open 맨 위 묶음과 Closed 의 My PRs 칸으로 나눠 옮기고, 같은 날 내가 한 일의 기록을 더해 멘션과 한 줄기로 합쳤다(사용자 결정).
+    var showingMy = false {
         didSet {
-            if showingMentions, !oldValue { recordUsage(.mentionsOpen) }
+            if showingMy, !oldValue { recordUsage(.mentionsOpen) }
         }
     }
+    /// My 탭 위 칩 — All(둘 다) · @me(나를 부른 글만) · Mine(내가 한 일만). 다음에 켤 때도 마지막에 고른 칩으로 연다.
+    var myFilter: MyTimelineFilter = MyTimelineFilter(rawValue: UserDefaults.standard.string(forKey: "myFilter") ?? "") ?? .all {
+        didSet {
+            guard myFilter != oldValue else { return }
+            UserDefaults.standard.set(myFilter.rawValue, forKey: "myFilter")
+            if myFilter != .all { recordUsage(.myFilter) }
+        }
+    }
+    /// Closed 탭에서 보는 칸 — All(끝난 PR 전부) · My PRs(그중 내가 올린 것). 다음에 켤 때도 마지막에 본 칸으로 연다.
+    var closedPart: ClosedPart = ClosedPart(rawValue: UserDefaults.standard.string(forKey: "closedPart") ?? "") ?? .all {
+        didSet {
+            guard closedPart != oldValue else { return }
+            UserDefaults.standard.set(closedPart.rawValue, forKey: "closedPart")
+            settleRefreshChoreography()
+        }
+    }
+    /// Open 탭에서 보는 칸 — To review(내가 아직 리뷰 안 한 것) · Approved(내가 Approve 한 열린 PR).
+    var reviewPart: ToReviewPart = ToReviewPart(rawValue: UserDefaults.standard.string(forKey: "reviewPart") ?? "") ?? .waiting {
+        didSet {
+            guard reviewPart != oldValue else { return }
+            UserDefaults.standard.set(reviewPart.rawValue, forKey: "reviewPart")
+            // 한 칸에서 돌던 처리 연출(흐려지며 빠지기·칩 날기)은 끝 상태로 넘긴다 — 다른 칸으로 따라오지 않게.
+            settleRefreshChoreography()
+        }
+    }
+    /// 목록 칸에 Saved 탭(내가 저장한 PR)을 보이는가(SavedList). My 탭과 함께 켜지지 않는다(switchListTab).
+    var showingSaved = false
+    /// 내가 직접 저장한 PR(Saved 탭). 이 맥에만 둔다(`saved-prs.json`).
+    var savedPRs = SavedPRList()
+    /// 저장했지만 받아 둔 목록 어디에도 없어 따로 받은 PR(`resolveSavedPRs`).
+    var savedResolved: [String: PullRequestInfo] = [:]
     /// 눌렀지만 아직 목록을 안 바꾼 탭(AppModel+ListTab `switchListTab`). 탭 줄과 목록 위 덮개만 읽는다.
     var pendingListTab: ListTab?
     /// 통계를 열 때 고르고 있던 PR. 통계 버튼으로 닫으면 이 PR 로 돌아간다.
@@ -506,6 +539,10 @@ final class AppModel {
     var myReplyRead: MyReplyReadState?
     /// 나를 부른 글의 기록(AppModel+MentionLog) — 목록 탭 "@me". 디스크에서 읽기 전에는 nil — 그동안은 찾지도 쌓지도 않는다.
     var mentionLog: MentionLog?
+    /// 내가 한 일의 기록(AppModel+Activity) — My 탭 › Activity 칸. 디스크에서 읽기 전에는 nil — 그동안은 쌓지 않는다.
+    var activityLog: ActivityLog?
+    /// 내 활동을 마지막으로 따로 받은 때(검색). Activity 칸을 열 때 너무 자주 받지 않게 본다.
+    var activityFetchedAt: Date?
     /// 기능별 하루 사용 횟수와 보내기 켬·끔(AppModel+Usage).
     var usageStats = UsageStats()
     /// PR 을 열 때 아직 안 본 답글이었던 것(`MyCommentReply.id`). 열어 둔 동안만 개요 탭에 "새 답글" 로 남는다.
@@ -688,28 +725,64 @@ final class AppModel {
         return news + rows.filter { !hasApprovalNews($0) }
     }
 
-    private func isListed(_ pr: PullRequestInfo, state: PRFilterState) -> Bool {
+    private func isListed(_ pr: PullRequestInfo, state: PRFilterState, part: ToReviewPart? = nil,
+                          closedPart: ClosedPart? = nil) -> Bool {
+        let part = part ?? reviewPart
         // 새로 온 PR 은 빠지는 칩이 탭에 닿은 뒤 차례대로 들어온다(applyFetched). 그때까지 숨긴다.
         if heldBackArrivals.contains(pr.id) { return false }
-        // 방금 내가 처리한 PR 은 조건에서 빠져도 잠깐 남겨 둔다(아래 markLeaving 참고).
-        if leavingPRs[pr.id] != nil || heldForFlight.contains(pr.id) { return true }
-        // 유예가 끝난 PR 은 GitHub 이 뭐라고 하든 뺀다(아래 dismissedPRs 참고). 리뷰 대기 탭에서만.
-        if PRVisibility.isDismissed(pr: pr, dismissals: dismissedPRs, in: listScope) { return false }
-        // 내가 올린 것은 맨 위 별도 그룹이 맡는다. 여기 두면 같은 PR 이 두 번 나온다.
+        // 방금 내가 처리한 PR 은 조건에서 빠져도 잠깐 남겨 둔다(아래 markLeaving 참고). 그 칸에서만.
+        if part == reviewPart, leavingPRs[pr.id] != nil || heldForFlight.contains(pr.id) { return true }
+        // 유예가 끝난 PR 은 GitHub 이 뭐라고 하든 뺀다(아래 dismissedPRs 참고). To review 칸에서만 — Approved 는 내가
+        // 처리한 것을 보는 칸이다.
+        if part == .waiting, PRVisibility.isDismissed(pr: pr, dismissals: dismissedPRs, in: listScope) { return false }
+        // 내가 올린 것은 맨 위 내 PR 묶음(MyPRSection)이 맡는다 — To review·Approved 두 칸 모두 그 위에 뜬다. 여기 두면
+        // 같은 PR 이 두 번 나온다. (12-18 에 My 탭으로 옮겼다가 12-21 사용자 결정으로 Open 맨 위로 되돌렸다.)
         if isMineInOpenTab(pr) { return false }
-        return passesScopeAndFilters(pr, state: state)
+        return passesScopeAndFilters(pr, state: state, part: part, closedPart: closedPart)
     }
 
-    /// 레포 탭에 붙는 건수 — 그 레포를(nil 이면 전부) 보이게 하면 목록에 나올 PR 수다.
+    /// Open 의 칸 이름 옆 숫자 — 그 칸을 고르면 목록에 나올 PR 수.
+    ///
+    /// Approved 는 칩이 날아가는 동안(`heldForFlight`·`approvalFlights`) 그 PR 을 세지 않는다 — 칩이 칸 이름에 닿는 순간
+    /// 숫자가 하나 오르게. 안 그러면 Approve 를 누르자마자 숫자가 먼저 바뀌고 칩은 그 뒤에 도착한다.
+    func reviewPartCount(_ part: ToReviewPart) -> Int {
+        let state = filterState
+        let inFlight = part == .approved ? heldForFlight.union(approvalFlights.map(\.prKey)) : []
+        return prs.filter { !inFlight.contains($0.id) && isListed($0, state: state, part: part) }.count
+    }
+
+    /// Closed 의 칸 이름 옆 숫자 — 그 칸을 고르면 목록에 나올 PR 수.
+    func closedPartCount(_ part: ClosedPart) -> Int {
+        let state = filterState
+        return prs.filter { isListed($0, state: state, closedPart: part) }.count
+    }
+
+    /// 레포 탭에 붙는 건수 — 그 레포를(nil 이면 전부) 보이게 하면 이 탭의 칸들에 나올 PR 수다.
     /// 받아 둔 수를 쓰면 라벨·사람 필터에 걸려 안 나올 PR 까지 세서, 눌렀더니 건수보다 적게 나온다.
+    ///
+    /// 칸(To review · Approved, All · My PRs)과 상관없이 탭 전체로 센다 — Approve 해서 PR 이 To review 에서 Approved 로
+    /// 옮겨 가도, 칸을 바꿔 봐도 레포 숫자는 그대로다(2026-12-21 사용자 결정: "그 숫자는 변하면 안 돼").
     func visibleCount(showing repo: RepoID?) -> Int {
         var state = filterState
         state.hiddenRepos = []
         let key = repo.map(PRFilterState.repoKey)
         return prs.filter { pr in
             if let key, PRFilterState.repoKey(pr.repo) != key { return false }
-            return isListed(pr, state: state)
+            return isListedInAnyPart(pr, state: state)
         }.count
+    }
+
+    /// 이 탭의 어느 칸에든 나오는가.
+    private func isListedInAnyPart(_ pr: PullRequestInfo, state: PRFilterState) -> Bool {
+        switch listScope.kind {
+        case .open:
+            return ToReviewPart.allCases.contains { isListed(pr, state: state, part: $0) }
+        case .recentAll:
+            // My PRs 는 All 의 일부다.
+            return isListed(pr, state: state, closedPart: .all)
+        case .myApprovals:
+            return isListed(pr, state: state)
+        }
     }
 
     private func isMineInOpenTab(_ pr: PullRequestInfo) -> Bool {
@@ -746,7 +819,7 @@ final class AppModel {
     }
 
     /// 필터 창 "All · @me · Replies" 의 숫자 — 그것을 고르면 목록에 나올 PR 수. 맨 위 내가 올린 PR 묶음은 세지 않는다 —
-    /// 바로 아래 "To review N건" 과 같은 잣대여야 "All" 의 숫자가 그 건수와 맞는다(묶음은 제 머리에 건수가 있다).
+    /// 바로 아래 "Open N건" 과 같은 잣대여야 "All" 의 숫자가 그 건수와 맞는다(묶음은 제 머리에 건수가 있다).
     func whoCount(_ who: PRWhoFilter) -> Int {
         var state = filterState
         state.who = who
@@ -781,9 +854,12 @@ final class AppModel {
     }
 
     /// 숨김을 빼고 탭·필터만으로 보일 PR 인가.
-    func passesScopeAndFilters(_ pr: PullRequestInfo, state: PRFilterState) -> Bool {
+    func passesScopeAndFilters(_ pr: PullRequestInfo, state: PRFilterState, part: ToReviewPart? = nil,
+                               closedPart: ClosedPart? = nil) -> Bool {
         guard PRVisibility.scopeIncludes(pr: pr, scope: listScope,
-                                         approvedInWindow: approvedInWindow(pr)) else { return false }
+                                         approvedInWindow: approvedInWindow(pr),
+                                         part: part ?? reviewPart,
+                                         closedPart: closedPart ?? self.closedPart) else { return false }
         return PRVisibility.hidingFilters(pr: pr,
                                           state: state,
                                           scope: listScope,
@@ -817,7 +893,7 @@ final class AppModel {
         var reason = RepoHiddenReason()
         for pr in prs where pr.repo == repo {
             if leavingPRs[pr.id] != nil || heldForFlight.contains(pr.id) { continue }
-            if PRVisibility.isDismissed(pr: pr, dismissals: dismissedPRs, in: listScope) {
+            if reviewPart == .waiting, PRVisibility.isDismissed(pr: pr, dismissals: dismissedPRs, in: listScope) {
                 reason.dismissed += 1
                 continue
             }
@@ -826,7 +902,8 @@ final class AppModel {
                 continue
             }
             guard PRVisibility.scopeIncludes(pr: pr, scope: listScope,
-                                             approvedInWindow: approvedInWindow(pr)) else {
+                                             approvedInWindow: approvedInWindow(pr), part: reviewPart,
+                                             closedPart: closedPart) else {
                 reason.scopeExcluded += 1
                 continue
             }
@@ -853,7 +930,7 @@ final class AppModel {
 
     func leavingDeadline(for pr: PullRequestInfo) -> Date? { leavingPRs[pr.id] }
 
-    /// Approve 해서 Approved 탭으로 날아갈 PR — 칩이 뜰 때까지, 그리고 뜬 뒤 행을 접을 때까지 목록에 붙잡아 둔다.
+    /// Approve 해서 Approved 칸으로 날아갈 PR — 칩이 뜰 때까지, 그리고 뜬 뒤 행을 접을 때까지 목록에 붙잡아 둔다.
     /// `leavingPRs` 와 달리 흐려지지 않는다(`ApprovalFlight`). 새로 받은 목록에서 빠지는 PR 도 여기 붙잡는다.
     private(set) var heldForFlight: Set<String> = []
     /// 지금 탭으로 날아가는 칩.
@@ -912,6 +989,8 @@ final class AppModel {
         // 검색 아래 구역에서 고른 PR 도 게시·Approve 뒤 새 모습으로 바꾼다 — 탭 목록에 없어 아래 guard 에서 끝난다.
         replaceInExtraSearch(fresh)
         knownPRs[fresh.id] = fresh
+        // 게시·Approve 뒤 다시 받은 PR — 방금 한 일이 Activity 칸에 바로 선다.
+        absorbActivity(from: [fresh])
         guard let index = prs.firstIndex(where: { $0.id == fresh.id }) else { return }
         forgetDiffsIfBaseChanged(from: [prs[index]], to: [fresh])
         prs[index] = fresh
@@ -919,18 +998,20 @@ final class AppModel {
     }
 
     /// `reviewedAt` 은 방금 낸 리뷰의 게시 시각 — 뺀 뒤 다시 리뷰 요청이 왔는지 가르는 기준이다.
-    /// `approved` 면 리뷰 대기에서 Approved 탭으로 옮겨 가는 것이라, 흐려지며 사라지는 대신 그 탭으로 날아간다.
-    func markLeaving(_ prKey: String, reviewedAt: Date, approved: Bool = false) {
+    /// `approved` 면 To review 에서 Approved 칸으로 옮겨 가는 것이라, 흐려지며 사라지는 대신 그 칸 이름으로 날아간다.
+    /// `pace` 는 확인 캡처 때 시간을 늘리는 배율이다(`PRAYER_DEBUG_APPROVE_FLIGHT`).
+    func markLeaving(_ prKey: String, reviewedAt: Date, approved: Bool = false, pace: Double = 1) {
         // Approved·All PRs 탭에서는 처리해도 그 탭에 남는다 — 흐려지며 빠질 것이 없다. 숨김만 적어 두어
         // 리뷰 대기 탭으로 옮겼을 때 빠져 있게 한다(숨김은 그 탭에서만 걸린다, PRVisibility.isDismissed).
-        guard listScope.kind == .open else {
+        // Open 의 Approved 칸도 처리해도 그 칸에 남는다 — 승인이 살아 있는 한 그 칸의 PR 이다.
+        guard listScope.kind == .open, reviewPart == .waiting else {
             if let pr = prs.first(where: { $0.id == prKey }) {
                 dismissedPRs[prKey] = PRDismissal(head: pr.headRefOid, reviewedAt: reviewedAt)
             }
             return
         }
         if approved, ApprovalFlight.applies(to: listScope.kind) {
-            flyToApprovedTab(prKey, reviewedAt: reviewedAt)
+            flyToApprovedTab(prKey, reviewedAt: reviewedAt, pace: pace)
             return
         }
         leavingPRs[prKey] = Date().addingTimeInterval(Self.removalGrace)
@@ -943,7 +1024,7 @@ final class AppModel {
         }
     }
 
-    /// Approve 한 PR 의 배지 자리에서 칩을 띄워 Approved 탭으로 보낸다(`ApprovalFlight`).
+    /// Approve 한 PR 의 배지 자리에서 칩을 띄워 Approved 칸 이름으로 보낸다(`ApprovalFlight`).
     ///
     /// 5초 유예(`removalGrace`)는 두지 않는다. 유예는 무엇이 없어졌는지 볼 틈이었는데, 칩이 어디로 갔는지를 그대로
     /// 보여 준다. 배지가 Approved 로 바뀐 것을 볼 틈(`beat`)만 두고 칩을 띄운 뒤, 곧 행을 빼 아래 행들이 올라오게 한다.
@@ -1015,7 +1096,9 @@ final class AppModel {
                                 },
                                 isIgnoredAuthor: { [settings] pr in
                                     settings.isIgnoredAuthor(pr.author)
-                                })
+                                },
+                                part: reviewPart,
+                                closedPart: closedPart)
     }
 
     /// 이 작성자를 안 보기 목록에 넣거나 뺀다. 행의 맥락 메뉴가 쓴다 —
@@ -1258,6 +1341,8 @@ final class AppModel {
         let lastSeenBeforeLaunch = PRChangeDetector.lastSeen(prSnapshots)
         await loadMyReplyRead()
         await loadMentionLog()
+        await loadActivityLog()
+        await loadSavedPRs()
         await loadUsageStats()
         loadSeenApprovalNews()
         filter = PRFilter.load()
@@ -1269,7 +1354,9 @@ final class AppModel {
         await harvestUnfinishedReviews()
         loadRememberedWindows()
         if let raw = UserDefaults.standard.string(forKey: "prListScope"),
-           let restored = PRListScope(storageValue: raw) {
+           var restored = PRListScope(storageValue: raw) {
+            // Approved 탭은 2026-12-18 탭 개편으로 탭 줄에서 빠졌다. 그 탭을 보던 채로 업데이트했으면 Open 탭으로 연다.
+            if !PRListScopeKind.tabKinds.contains(restored.kind) { restored = .open }
             isRestoringScope = true
             listScope = restored
             isRestoringScope = false
@@ -1328,6 +1415,8 @@ final class AppModel {
             startPolling()
             await catchUpMentions(since: lastSeenBeforeLaunch)
             await backfillMentionsIfNeeded()
+            await catchUpActivity(since: lastSeenBeforeLaunch)
+            await backfillActivityIfNeeded()
         }
         await store.pruneDiffCache()
         await checkForUpdateIfDue()
@@ -2223,6 +2312,20 @@ final class AppModel {
     }
 
     #if DEBUG
+    /// `PRAYER_DEBUG_APPROVE_FLIGHT` — Approve 버튼을 누른 뒤와 같은 길을 밟는다: 데모면 그 PR 을 내가 지금 head 에 승인한
+    /// 것으로 바꿔 끼우고(`approveOnly` 의 `refreshOne` 자리), `markLeaving(approved:)` 로 뺀다. 아무것도 올리지 않는다.
+    func debugSimulateApprove(_ pr: PullRequestInfo, pace: Double) {
+        if DemoMode.isOn, let index = prs.firstIndex(where: { $0.id == pr.id }) {
+            var approved = prs[index]
+            approved.viewerLatestReviewState = "APPROVED"
+            approved.viewerLatestReviewCommit = approved.headRefOid
+            approved.viewerOpinion = ViewerOpinion(state: "APPROVED", commitOid: approved.headRefOid)
+            approved.viewerHasReviewRequest = false
+            prs[index] = approved
+        }
+        markLeaving(pr.id, reviewedAt: Date(), approved: true, pace: pace)
+    }
+
     /// `PRAYER_DEBUG_REFRESH_FLIGHT` — 데모 목록을 새로 받은 것처럼 바꿔 갱신 연출을 돌린다(아무것도 받지 않는다).
     /// 40분 전에 받은 지난 목록인 것처럼 목록 머리 줄 "가져오는 중 · 오후 2:02 목록" 을 2.5초
     /// 보인 뒤 `DemoData.refreshed` 로 바꾼다. 시간은 `pace` 배.
@@ -2515,6 +2618,7 @@ final class AppModel {
         absorbRepliesOfSelectedPR()
         // 멘션 기록은 기준선과 상관없이 쌓는다 — 처음 켰을 때의 것은 MentionLog.since 가 확인한 것으로 넣는다.
         let newMentions = absorbMentions(from: current)
+        absorbActivity(from: current)
 
         guard hasSnapshotBaseline else {
             // 기준선을 처음 만드는 중이면 알리지 않는다.
@@ -2639,6 +2743,7 @@ final class AppModel {
                 let lastSeenBeforeWake = PRChangeDetector.lastSeen(self.prSnapshots)
                 Task {
                     await self.catchUpMentions(since: lastSeenBeforeWake)
+                    await self.catchUpActivity(since: lastSeenBeforeWake)
                     await self.refresh()
                     self.startWorkerIfNeeded()
                     await self.refreshInBackground()

@@ -48,12 +48,16 @@ public struct UsageStats: Codable, Sendable, Equatable {
         case chatModel = "chat.model"
         /// 대화창 입력 줄의 Effort 칸에서 단계를 골랐다.
         case chatEffort = "chat.effort"
-        /// 탭 줄의 "@me"(나를 부른 글의 기록)를 열었다 — 탭·⌘4.
+        /// 탭 줄의 My(나를 부른 글과 내가 한 일의 한 줄기)를 열었다 — 탭·⌘4. 2026-12-18 전엔 "@me" 탭이었다.
         case mentionsOpen = "mentions.open"
-        /// @me 탭의 줄을 눌러 그 글로 갔다.
+        /// My 탭의 멘션 줄을 눌러 그 글로 갔다.
         case mentionsRowOpen = "mentions.rowOpen"
-        /// @me 탭의 "모두 확인" 을 눌렀다.
+        /// My 탭의 "모두 확인" 을 눌렀다.
         case mentionsMarkAll = "mentions.markAll"
+        /// My 탭 위 칩에서 @me 나 Mine 을 골랐다(All 로 돌아온 것은 세지 않는다).
+        case myFilter = "my.filter"
+        /// My 탭의 내가 한 일 줄을 눌러 그 리뷰·코멘트로 갔다.
+        case activityRowOpen = "activity.rowOpen"
         /// 모델 메뉴의 "Claude Code 업데이트…" 로 터미널 업데이트 창을 열었다(이 맥의 CLI 가 새 모델을 모를 때만 보인다).
         case cliUpdate = "model.cliUpdate"
         /// 개요 탭에서 코드 코멘트 스레드에 답글을 보냈다(올라간 뒤에 센다).

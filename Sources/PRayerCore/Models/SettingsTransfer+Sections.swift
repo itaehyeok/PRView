@@ -8,7 +8,7 @@ extension SettingsTransfer {
     /// 묶음 설명. 설정 창의 어느 탭에 있는 값인지 같이 적는다 — 가져온 뒤 고치러 갈 자리다.
     enum Summary {
         static let repos = "어느 레포의 PR 을 볼지와 레포마다 정한 규칙입니다. 설정 → ‘레포·팀원’ 탭의 값입니다."
-        static let hiding = "'To review' 목록에서 뺄 PR 의 조건입니다. PR 목록 위 필터 메뉴의 ‘특정 라벨 숨기기’·‘특정 사람의 PR 숨기기’에서 고치는 값입니다."
+        static let hiding = "'Open' 탭에서 뺄 PR 의 조건입니다. PR 목록 위 필터 메뉴의 ‘특정 라벨 숨기기’·‘특정 사람의 PR 숨기기’에서 고치는 값입니다."
         static let members = "PR 목록에서 팀원의 GitHub 아이디를 짧게 보여 주는 규칙입니다. ‘레포·팀원’ 탭 아래쪽의 값입니다."
         static let review = "리뷰 모델과 사용량 경고 기준입니다. ‘리뷰’ 탭의 값입니다."
         static let scope = "리뷰에서 뺄 파일과 큰 PR 기준입니다. ‘리뷰 대상’ 탭의 값입니다."
@@ -20,8 +20,8 @@ extension SettingsTransfer {
     enum Detail {
         static let repos = "PR 목록에 띄울 레포입니다. 레포마다 머지에 필요한 Approve 수와 그 수를 읽어 올 브랜치가 함께 옵니다. 내 목록에 없는 레포는 더하고, 이미 있는 레포는 그 두 가지만 바꿉니다. 내 목록에서 빠지는 레포는 없습니다."
         static let githubHost = "앱이 PR 을 물어볼 GitHub 주소입니다(github.com, 또는 회사 GitHub Enterprise 주소). gh 가 그 호스트에 로그인돼 있어야 합니다. 바꿀 일이 드물어 가져올 때 기본으로는 고르지 않습니다."
-        static let hiddenLabels = "이 라벨이 붙은 PR 은 'To review' 에서 빠집니다(대소문자는 가리지 않습니다). 가져오면 내 목록에 없는 라벨만 더하고, 있던 라벨은 그대로 둡니다."
-        static let ignoredAuthors = "이 사람이 올린 PR 은 'To review' 에서 빠집니다. 각자 사정으로 정하는 값이라 내보낼 때도 가져올 때도 기본으로는 고르지 않습니다. 가져오면 내 목록에 없는 사람만 더합니다."
+        static let hiddenLabels = "이 라벨이 붙은 PR 은 'Open' 탭에서 빠집니다(대소문자는 가리지 않습니다). 가져오면 내 목록에 없는 라벨만 더하고, 있던 라벨은 그대로 둡니다."
+        static let ignoredAuthors = "이 사람이 올린 PR 은 'Open' 탭에서 빠집니다. 각자 사정으로 정하는 값이라 내보낼 때도 가져올 때도 기본으로는 고르지 않습니다. 가져오면 내 목록에 없는 사람만 더합니다."
         static let abbreviateMemberNames = "아이디를 첫 하이픈 앞까지만 보여 줍니다(riley-park-acme → riley)."
         static let memberNicknames = "기본 규칙이 맞지 않는 사람에게 직접 붙인 이름입니다. 같은 사람은 받은 이름으로 바꾸고, 내가 붙여 둔 다른 사람의 이름은 그대로 둡니다."
         static let reviewModel = "리뷰에 쓰는 Claude 모델과 effort(생각하는 깊이)입니다 — diff 리뷰와 전체 리뷰가 같이 씁니다. effort 가 높을수록 꼼꼼하지만 시간과 토큰을 더 씁니다."

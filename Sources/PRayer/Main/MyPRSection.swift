@@ -1,7 +1,7 @@
 import SwiftUI
 import PRayerCore
 
-/// 리뷰 대기 목록 **맨 위**에 따로 묶는 "내가 올린 PR".
+/// Open 탭 목록 **맨 위**에 따로 묶는 "내가 올린 PR" — To review·Approved 어느 칸이든 위에 뜬다(2026-12-21 사용자 결정).
 ///
 /// 별도 탭으로 만들지 않은 이유: "내 PR 누가 승인했나" 는 찾아가서 들여다보는 질문이 아니라
 /// 지나가다 흘깃 보는 질문이다. 탭이면 일부러 눌러야 알 수 있고, 그러면 안 누르게 된다.
@@ -222,7 +222,7 @@ struct MyPRSection: View {
 
 /// 내 PR 한 줄. 리뷰용 행과 **말해야 하는 것이 다르다** —
 /// 내가 무엇을 했나(Approved)가 아니라, **몇 명이 봤고 누가 안 봤나**가 중요하다.
-private struct MyPRRow: View {
+struct MyPRRow: View {
     @Environment(AppModel.self) private var model
     let pr: PullRequestInfo
 

@@ -16,11 +16,18 @@ public enum PRListScopeKind: String, Sendable, Codable, CaseIterable, Identifiab
 
     public var shortLabel: String {
         switch self {
-        case .open: return "To review"
-        case .recentAll: return "All PRs"
+        // 2026-12-21 사용자 결정: To review → Open, Merged → Closed. rawValue 는 저장 값이라 그대로 둔다.
+        case .open: return "Open"
+        // 2026-12-18 탭 개편: 이 탭은 끝난 PR(머지·닫힘)만 보인다(PRVisibility.scopeIncludes).
+        case .recentAll: return "Closed"
         case .myApprovals: return "Approved"
         }
     }
+
+    /// 탭 줄에 나오는 PR 탭 — Open · Closed. 그 뒤에 Saved·My 탭이 붙는다(2026-12-18 사용자 결정, 이름은 12-21).
+    /// Approved 탭은 뺐다 — 내가 Approve 한 열린 PR 은 Open 의 Approved 칸이, 끝난 것은 Closed 가 보인다.
+    /// `myApprovals` 는 승인 뒤 소식(새 커밋) 알림이 뒤에서 받는 목록이라 종류로는 남긴다.
+    public static let tabKinds: [PRListScopeKind] = [.open, .recentAll]
 
     /// 기간을 고를 수 있는 종류인가. 열린 PR 탭은 기간이 없다.
     public var usesWindow: Bool { self != .open }
@@ -49,7 +56,7 @@ public enum PRListWindow: Int, Sendable, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// 탭 칩과 기간 고르기 목록에 쓰는 이름. 칩 이름(`To review`·`Approved`)과 같이 영어로 맞춘다.
+    /// 탭 칩과 기간 고르기 목록에 쓰는 이름. 칩 이름(`Open`·`Closed`)과 같이 영어로 맞춘다.
     public var shortLabel: String {
         switch self {
         case .day: return "24h"
@@ -149,7 +156,7 @@ public struct PRListScope: Sendable, Equatable, Hashable, Identifiable {
         case .open:
             return "열려 있는 PR 만 봅니다. 목록 헤더의 필터는 이 탭에만 적용됩니다."
         case .recentAll:
-            return "최근 \(window?.label ?? "") 안에 활동이 있었던 PR 전부 — 열림·닫힘·머지 모두. 필터는 적용하지 않습니다."
+            return "최근 \(window?.label ?? "") 안에 머지되거나 닫힌 PR. 필터는 적용하지 않습니다."
         case .myApprovals:
             return "내가 최근 \(window?.label ?? "") 안에 Approve 한 PR. 닫힘·머지도 보입니다. 필터는 적용하지 않습니다."
         }
@@ -164,7 +171,7 @@ public struct PRListScope: Sendable, Equatable, Hashable, Identifiable {
     public var fetchingDescription: String {
         switch kind {
         case .open: return "열려 있는 PR 을 받고 있습니다."
-        case .recentAll: return "최근 \(window?.label ?? "") 안에 활동이 있었던 PR 을 받고 있습니다."
+        case .recentAll: return "최근 \(window?.label ?? "") 안에 머지되거나 닫힌 PR 을 받고 있습니다."
         case .myApprovals: return "내가 최근 \(window?.label ?? "") 안에 Approve 한 PR 을 받고 있습니다."
         }
     }
@@ -184,18 +191,23 @@ public struct PRListScope: Sendable, Equatable, Hashable, Identifiable {
     /// 탭 설명만, 다른 쪽은 "활동이 있었던 PR 이 없습니다" 를 띄워 같은 빈 화면이 두 문장으로 갈렸다.
     /// 리뷰 대기만 둘을 가른다. 열린 PR 자체가 없는 것과, 있는데 리뷰할 것이 없는 것은 다른 일이다.
     /// - receivedAny: 이 탭으로 받은 PR 이 하나라도 있었나.
-    public func emptyDescription(receivedAny: Bool) -> String {
+    public func emptyDescription(receivedAny: Bool, part: ToReviewPart = .waiting, closedPart: ClosedPart = .all) -> String {
         let span = window?.label ?? ""
         // 가장 긴 기간이면 늘릴 데가 없다. 그때 "늘려 보세요" 를 말하면 누를 버튼도 없는 권유가 된다.
         let widen = window?.longer == nil ? "" : " 기간을 늘려 보세요."
-        let all = PRListScopeKind.recentAll.shortLabel
+        let closed = PRListScopeKind.recentAll.shortLabel
         switch kind {
         case .open:
-            return receivedAny
-                ? "지금 리뷰할 PR 이 없습니다. 이미 Approve 한 PR 과 초안은 '\(all)' 에서 볼 수 있습니다."
-                : "열린 PR 이 없습니다. 닫히거나 머지된 PR 은 '\(all)' 에서 볼 수 있습니다."
+            guard receivedAny else { return "열린 PR 이 없습니다. 머지되거나 닫힌 PR 은 '\(closed)' 에서 볼 수 있습니다." }
+            switch part {
+            case .waiting:
+                return "지금 리뷰할 PR 이 없습니다. 내가 Approve 한 PR 은 '\(ToReviewPart.approved.label)' 칸에서 볼 수 있습니다."
+            case .approved:
+                return "열린 PR 가운데 내가 Approve 한 것이 없습니다. 머지된 PR 은 '\(closed)' 에서 볼 수 있습니다."
+            }
         case .recentAll:
-            return "최근 \(span) 안에 활동이 있었던 PR 이 없습니다.\(widen)"
+            let whose = closedPart == .mine ? "내 " : ""
+            return "최근 \(span) 안에 머지되거나 닫힌 \(whose)PR 이 없습니다.\(widen)"
         case .myApprovals:
             return "최근 \(span) 안에 내가 Approve 한 PR 이 없습니다.\(widen)"
         }

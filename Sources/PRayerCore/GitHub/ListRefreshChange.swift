@@ -48,17 +48,20 @@ public struct ListRefreshChange: Equatable, Sendable {
         return now.timeIntervalSince(fetchedAt) < max(quietRefetchWindow, TimeInterval(pollSeconds))
     }
 
-    /// 리뷰 대기 탭에서 빠지는 PR 이 이제 있는 탭. 날아갈 곳이 없으면 nil 이다(제자리에서 접히기만 한다).
+    /// Open 탭에서 빠지는 PR 이 이제 있는 자리 — `.recentAll` 은 Closed 탭, `.myApprovals` 는 Open 의 Approved 칸.
+    /// 날아갈 곳이 없으면 nil 이다(제자리에서 접히기만 한다).
     ///
-    /// - Parameter pr: 새로 받은 목록 속 그 PR. 목록에서 아예 없어졌으면 nil — 리뷰 대기 탭은 열린 PR 만 받으니
-    ///   머지됐거나 닫힌 것이고(어느 쪽인지는 모른다), 둘 다 전체 PR 탭에 있다.
+    /// - Parameter pr: 새로 받은 목록 속 그 PR. 목록에서 아예 없어졌으면 nil — Open 탭은 열린 PR 만 받으니
+    ///   머지됐거나 닫힌 것이고(어느 쪽인지는 모른다), 둘 다 Closed 탭에 있다.
+    ///
+    /// 초안이 된 열린 PR 은 Closed 에 없다(끝난 PR 만, 12-18 탭 개편). 승인이 살아 있으면 Approved 칸에 있고, 아니면 갈 곳이 없다.
     ///
     /// 다른 탭에서 빠지는 PR 은 기간이 지나 빠지는 것이라 갈 탭이 없다. 받은 목록에 있는데 탭 조건은 그대로 맞으면
     /// 숨김·필터에 걸린 것이라 역시 갈 탭이 없다.
     public static func destination(of pr: PullRequestInfo?, leaving scope: PRListScope) -> PRListScopeKind? {
         guard scope.kind == .open else { return nil }
         guard let pr else { return .recentAll }
-        if !pr.isOpen || pr.isDraft { return .recentAll }
+        if !pr.isOpen { return .recentAll }
         // 리뷰 대기 탭이 빼는 조건(PRVisibility.scopeIncludes)과 같다 — 다시 요청이 오면 승인했어도 남는다.
         if pr.viewerApprovalAlive, !pr.viewerHasReviewRequest { return .myApprovals }
         return nil

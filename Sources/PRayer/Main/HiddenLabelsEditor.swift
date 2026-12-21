@@ -33,7 +33,7 @@ struct HiddenLabelsEditor: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("PR 을 숨길 라벨").font(.title3.bold())
-                Text("여기 넣은 라벨이 붙은 PR 은 'To review' 에서 빠지고, 상세 화면에 리뷰할 필요가 없다고 표시됩니다. 대소문자는 가리지 않습니다.")
+                Text("여기 넣은 라벨이 붙은 PR 은 'Open' 탭에서 빠지고, 상세 화면에 리뷰할 필요가 없다고 표시됩니다. 대소문자는 가리지 않습니다.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

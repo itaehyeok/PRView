@@ -108,7 +108,7 @@ enum DebugLaunch {
     static var tabSwitchHold: Double? { value("PRAYER_DEBUG_TAB_HOLD").flatMap(Double.init) }
     /// 메인 스레드가 이만큼(ms) 넘게 막히면 로그에 남긴다(`MainHangLog`).
     static var hangLogThreshold: Double? { value("PRAYER_DEBUG_HANG_LOG").flatMap(Double.init) }
-    /// 켜고 몇 초 뒤 그 탭을 누른다 — `recentAll` · `myApprovals` · `open` · `mentions`, 뒤에 `:초`(기본 6).
+    /// 켜고 몇 초 뒤 그 탭을 누른다 — `recentAll` · `myApprovals` · `open` · `saved` · `my`(`mentions`), 뒤에 `:초`(기본 6).
     static var pressTab: (tab: String, delay: Double)? {
         guard let raw = value("PRAYER_DEBUG_PRESS_TAB") else { return nil }
         let parts = raw.split(separator: ":", maxSplits: 1).map(String.init)
@@ -250,7 +250,7 @@ enum DebugLaunch {
     /// `PRAYER_DEBUG_APPROVE_MORPH=배율` — 고른 PR 의 AI 리뷰 탭에서 3초 뒤 "리뷰 없이 Approve" 연출(`ApproveCheckMorph`)만
     /// 그 시간 배율로 돌린다(1 = 실제 속도, 5 = 다섯 배 느리게). **아무것도 올리지 않는다** — 끝나면 버튼이 그대로 돌아온다.
     static var approveMorphPace: Double? { value("PRAYER_DEBUG_APPROVE_MORPH").flatMap(Double.init) }
-    /// `PRAYER_DEBUG_APPROVE_FLIGHT=배율` — 고른 PR 을 3초 뒤 Approve 한 것처럼 리뷰 대기 목록에서 Approved 탭으로 날린다
+    /// `PRAYER_DEBUG_APPROVE_FLIGHT=배율` — 고른 PR 을 3초 뒤 Approve 한 것처럼 To review 칸에서 Approved 칸으로 날린다
     /// (`ApprovalFlight`, 1 = 실제 속도). **아무것도 올리지 않는다** — 화면에서만 빠지고 앱을 다시 켜면 돌아온다.
     static var approveFlightPace: Double? { value("PRAYER_DEBUG_APPROVE_FLIGHT").flatMap(Double.init) }
     /// `PRAYER_DEBUG_REFRESH_FLIGHT=배율` — `PRAYER_DEMO=1` 과 함께. 3초 뒤 리뷰 대기 목록을 새로 받은 것처럼 갱신 연출을
@@ -373,8 +373,10 @@ struct DebugLaunchModifier: ViewModifier {
                 // 아래 기다림들과 따로 돈다.
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(press.delay))
-                    if press.tab == "mentions" {
-                        model.switchListTab(to: .mentions)
+                    if press.tab == "saved" {
+                        model.switchListTab(to: .saved)
+                    } else if press.tab == "mentions" || press.tab == "my" {
+                        model.switchListTab(to: .my)
                     } else if let kind = PRListScopeKind(rawValue: press.tab) {
                         model.switchListTab(to: .scope(model.scope(for: kind)))
                     }
@@ -418,7 +420,7 @@ struct DebugLaunchModifier: ViewModifier {
                 model.filter.who = who
             }
             if DebugLaunch.showsMentions {
-                model.showingMentions = true
+                model.showingMy = true
             }
             if let number = DebugLaunch.rowPress, DemoMode.isOn, let pr = model.prs.first(where: { $0.number == number }) {
                 model.reviewNow(pr: pr)
@@ -477,10 +479,12 @@ struct DebugLaunchModifier: ViewModifier {
                    let job = DebugLaunch.fakeCloneJob(for: pr, stage: stage) {
                     model.jobs.append(job)
                 }
+                #if DEBUG
                 if let pace = DebugLaunch.approveFlightPace, let pr = model.selectedPR {
                     try? await Task.sleep(for: .seconds(3))
-                    model.flyToApprovedTab(pr.id, reviewedAt: Date(), pace: pace)
+                    model.debugSimulateApprove(pr, pace: pace)
                 }
+                #endif
                 if let post = DebugLaunch.postPreview, let pr = model.selectedPR {
                     let keys = [PostingKey.review(pr), PostingKey.approve(pr)]
                     switch post {

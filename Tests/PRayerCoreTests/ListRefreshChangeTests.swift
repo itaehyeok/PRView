@@ -47,17 +47,21 @@ final class ListRefreshChangeTests: XCTestCase {
 
     // MARK: 갈 탭
 
-    /// 받은 목록에서 없어졌다 = 머지·닫힘. 전체 PR 탭에 있다.
-    func testGoneGoesToAllPRs() {
+    /// 받은 목록에서 없어졌다 = 머지·닫힘. Closed 탭에 있다.
+    func testGoneGoesToClosed() {
         XCTAssertEqual(ListRefreshChange.destination(of: nil, leaving: open), .recentAll)
     }
 
-    func testClosedAndDraftGoToAllPRs() {
+    func testClosedGoesToClosedAndDraftStaysOpen() {
         XCTAssertEqual(ListRefreshChange.destination(of: Fixtures.pr(state: "MERGED"), leaving: open), .recentAll)
-        XCTAssertEqual(ListRefreshChange.destination(of: Fixtures.pr(isDraft: true), leaving: open), .recentAll)
+        // 초안이 된 열린 PR 은 Closed 에 없다 — 승인이 살아 있을 때만 Approved 칸으로 간다.
+        XCTAssertNil(ListRefreshChange.destination(of: Fixtures.pr(isDraft: true), leaving: open))
+        var approvedDraft = approvedAtHead()
+        approvedDraft.isDraft = true
+        XCTAssertEqual(ListRefreshChange.destination(of: approvedDraft, leaving: open), .myApprovals)
     }
 
-    /// 웹에서 Approve 한 PR 도 Approve 버튼으로 한 것처럼 Approved 탭으로 간다.
+    /// 웹에서 Approve 한 PR 도 Approve 버튼으로 한 것처럼 Approved 칸으로 간다.
     func testApprovedGoesToApproved() {
         XCTAssertEqual(ListRefreshChange.destination(of: approvedAtHead(), leaving: open), .myApprovals)
     }

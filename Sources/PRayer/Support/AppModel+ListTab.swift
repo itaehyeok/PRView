@@ -1,16 +1,18 @@
 import Foundation
 import PRayerCore
 
-/// 목록 칸 위 탭 줄의 한 탭 — PR 탭(범위) 하나, 또는 "@me"(나를 부른 글의 기록).
+/// 목록 칸 위 탭 줄의 한 탭 — PR 탭(범위) 하나, Saved(저장한 PR), 또는 My(나를 부른 글).
 enum ListTab: Equatable {
     case scope(PRListScope)
-    case mentions
+    case saved
+    case my
 
     /// "여는 중" 덮개에 쓰는 이름.
     var label: String {
         switch self {
         case .scope(let scope): return scope.label
-        case .mentions: return MentionStyle.label
+        case .saved: return SavedTabInfo.label
+        case .my: return MyTabInfo.label
         }
     }
 }
@@ -24,7 +26,8 @@ enum ListTab: Equatable {
 extension AppModel {
     /// 지금 열려 있는 탭.
     var currentListTab: ListTab {
-        showingMentions ? .mentions : .scope(listScope)
+        if showingSaved { return .saved }
+        return showingMy ? .my : .scope(listScope)
     }
 
     /// 탭 줄에 고른 것으로 그릴 탭 — 눌러 두고 아직 안 바뀐 탭이 있으면 그것.
@@ -46,10 +49,16 @@ extension AppModel {
             // 그사이 다른 탭을 눌렀으면 마지막에 누른 것만 연다.
             guard pendingListTab == tab else { return }
             switch tab {
-            case .mentions:
-                showingMentions = true
+            case .saved:
+                showingMy = false
+                showingSaved = true
+                refreshSavedTab()
+            case .my:
+                showingSaved = false
+                showingMy = true
             case .scope(let scope):
-                showingMentions = false
+                showingMy = false
+                showingSaved = false
                 if listScope != scope { listScope = scope }
             }
             pendingListTab = nil

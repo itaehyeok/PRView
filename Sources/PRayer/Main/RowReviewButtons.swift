@@ -49,6 +49,31 @@ struct RowReviewButtons: View {
     }
 }
 
+/// 행에 마우스를 올리면 시각 자리 맨 오른쪽에 뜨는 Save 단추(시안 C, 2026-12-18 사용자 결정). 리뷰 단추와 같은 모양이다.
+/// 넣으면 Saved 탭에 모이고, 넣은 동안은 "Saved" 로 바뀌어 다시 누르면 뺀다. 행의 누르기는 가져가므로 눌러도 행을 고르지 않는다.
+struct RowSaveButton: View {
+    @Environment(AppModel.self) private var model
+    let pr: PullRequestInfo
+
+    var body: some View {
+        let saved = model.isSaved(pr)
+        Button {
+            model.toggleSaved(pr)
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                    .font(.system(size: 9))
+                Text(saved ? "Saved" : "Save")
+                    .font(.caption2.weight(.medium))
+            }
+        }
+        .buttonStyle(RowReviewButtonStyle())
+        .focusable(false)
+        .help(saved ? "저장 취소 — Saved 탭에서 뺍니다" : "저장 — Saved 탭에 모읍니다")
+        .fixedSize()
+    }
+}
+
 /// 리뷰가 도는 중이거나 큐에서 기다리는 PR 행의 진행 알약(RowQueuePill)에 마우스를 올리면 같은 자리에 뜨는 취소 버튼.
 /// 행 어디에 올려도 뜨던 것을 알약에 올릴 때만으로 좁혔다(2026-12-01 사용자 결정). 우클릭 메뉴의 "리뷰 취소" 와
 /// 같은 일을 한다 — 우클릭은 눈에 안 보여서, 리뷰를 건 자리에서 바로 거둘 수 있게 했다(사용자, 2026-11-03).

@@ -1,7 +1,7 @@
 import Foundation
 import PRayerCore
 
-/// 나를 부른 글의 기록(MentionLog) — 목록 탭 "@me"(MentionListPane)와 멘션 알림.
+/// 나를 부른 글의 기록(MentionLog) — My 탭 한 줄기(MyTimelinePane)와 멘션 알림.
 ///
 /// 받을 때마다(`detectChangesAndNotify`) 그 목록의 PR 에서 찾아 쌓는다. 앱을 켤 때·잠에서 깰 때는 그동안 닫히거나 머지된
 /// PR 에서도 찾는다(`catchUpMentions`) — 늘 받는 리뷰 대기 목록은 열린 PR 만 받아서, 그사이 닫힌 PR 의 멘션은 안 보인다.

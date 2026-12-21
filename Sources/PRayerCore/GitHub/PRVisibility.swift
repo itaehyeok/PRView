@@ -133,7 +133,63 @@ public struct PRDismissal: Sendable, Equatable {
     }
 }
 
+/// Open 탭 안의 두 칸(2026-12-18 사용자 결정, 둘째 칸은 12-21 에 All → Approved).
+///
+/// - `waiting`("To review"): 내가 아직 리뷰하지 않은 열린 PR — 할 일만 모은다.
+/// - `approved`: 내가 Approve 했고 그 승인이 살아 있는 열린 PR. 아직 머지 안 된 내 승인을 모아 본다 — 머지되면
+///   Closed 탭으로 간다. 승인이 Dismiss 되면 To review 칸으로 돌아간다(`waitsForViewer`).
+public enum ToReviewPart: String, CaseIterable, Identifiable, Sendable {
+    case waiting
+    case approved
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        // 2026-12-21 사용자 결정: "Waiting for me" → "To review" (탭 이름이 Open 으로 바뀌어 겹치지 않는다).
+        case .waiting: return "To review"
+        case .approved: return "Approved"
+        }
+    }
+}
+
+/// Closed 탭 안의 두 칸(2026-12-21 사용자 결정 — "closed 된 것 중에서 내 PR 만 모아 보게").
+///
+/// - `all`: 그 기간에 끝난(머지·닫힘) PR 전부.
+/// - `mine`: 그중 내가 올린 것. 예전 My 탭 › My PRs 의 "머지·닫힘 · 최근 30일" 묶음이 하던 일을 맡는다 — 기간은 탭의
+///   기간 칩(24h·7d·30d)을 따른다.
+public enum ClosedPart: String, CaseIterable, Identifiable, Sendable {
+    case all
+    case mine
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .all: return "All"
+        case .mine: return "My PRs"
+        }
+    }
+}
+
 public enum PRVisibility {
+    /// "To review" 칸에 남는가 — 내가 아직 리뷰하지 않은 PR 인가.
+    ///
+    /// 리뷰를 제출하면 GitHub 이 내 리뷰 요청을 지운다. 그래서 요청이 남아 있으면 처음 요청이거나 다시 봐 달라는
+    /// 요청(Re-request review)이다 — 리뷰했어도 다시 기다린다. 승인이 살아 있으면 빠진다. 레포 설정이 내 승인을
+    /// 지웠으면 다시 승인해야 머지되니 돌아온다. 의견(Comment·Changes requested)만 남긴 PR 은 그 뒤 작성자가 새 커밋을
+    /// 올렸을 때만 돌아온다 — 고쳐 달라고 한 것을 고쳤는지 볼 차례다.
+    public static func waitsForViewer(_ pr: PullRequestInfo) -> Bool {
+        if pr.viewerHasReviewRequest { return true }
+        if pr.viewerApprovalAlive { return false }
+        if pr.viewerApprovalDismissed { return true }
+        if pr.viewerReviewedWithoutApproval {
+            guard let reviewed = pr.viewerOpinion?.commitOid ?? pr.viewerLatestReviewCommit else { return false }
+            return reviewed != pr.headRefOid
+        }
+        return !pr.viewerHasSubmittedReview
+    }
+
     /// 탭 자체의 조건. 필터를 다 풀어도 이건 그대로 적용된다.
     ///
     /// - 승인 탭: "그 기간에 내가 승인했는가" 가 탭의 정의다.
@@ -142,20 +198,28 @@ public enum PRVisibility {
     ///   있다. 예전에는 끌 수 있는 필터였는데, 끄면 리뷰 대기함이 할 일이 아닌 것으로 차고
     ///   켜 두면 아무 일도 안 하는 토글이라(닫힘 쪽은 서버 쿼리의 `is:open` 이 이미 걸렀다)
     ///   선택지로 둘 이유가 없었다.
+    ///
+    /// - Closed 탭(`recentAll`): 그 기간에 활동한 PR 중 **끝난 것**(머지·머지 없이 닫힘)만. 열린 PR 은 Open 이 맡는다.
+    ///   My PRs 칸(`closedPart == .mine`)이면 그중 내가 올린 것만.
     public static func scopeIncludes(pr: PullRequestInfo,
                                      scope: PRListScope,
-                                     approvedInWindow: Bool) -> Bool {
+                                     approvedInWindow: Bool,
+                                     part: ToReviewPart = .waiting,
+                                     closedPart: ClosedPart = .all) -> Bool {
         if scope.kind == .open {
             guard pr.isOpen else { return false }
-            // 초안은 아직 봐 달라는 게 아니다. 내가 올린 초안은 맨 위 "내가 올린 PR"
-            // 그룹이 따로 맡으므로(그쪽은 필터를 안 탄다) 여기서 빠져도 안 보이지 않는다.
-            if pr.isDraft { return false }
-            // 내 승인이 살아 있으면 새 커밋이 와도 다시 띄우지 않는다 — 리뷰 대기는 "나를 부른 것" 만 모은다
-            // (2026-11-02 사용자 결정). 승인 뒤에 생긴 일은 Approved 탭이 알린다. 다시 띄우는 것은 둘뿐이다:
-            // 다시 봐 달라는 요청(Re-request review)이 왔을 때, 레포 설정이 내 승인을 지웠을 때(승인이 살아
-            // 있지 않으니 여기 걸리지 않는다 — 다시 승인해야 머지된다).
-            if pr.viewerApprovalAlive, !pr.viewerHasReviewRequest { return false }
-            return true
+            switch part {
+            case .waiting:
+                // 초안은 아직 봐 달라는 게 아니다. 내가 올린 초안은 맨 위 내 PR 묶음(MyPRSection)이 따로 맡는다.
+                return !pr.isDraft && waitsForViewer(pr)
+            case .approved:
+                // 승인 뒤 초안으로 돌아간 PR 도 내가 Approve 한 것이다 — 초안이라고 빼지 않는다.
+                return pr.viewerApprovalAlive
+            }
+        }
+        if scope.kind == .recentAll {
+            guard !pr.isOpen else { return false }
+            return closedPart == .all || pr.viewerDidAuthor
         }
         guard scope.requiresMyApproval else { return true }
         return approvedInWindow
@@ -259,10 +323,13 @@ public struct EmptyListDiagnosis: Sendable {
                             scope: PRListScope,
                             hasHiddenLabel: (PullRequestInfo) -> Bool,
                             approvedInWindow: (PullRequestInfo) -> Bool,
-                            isIgnoredAuthor: (PullRequestInfo) -> Bool = { _ in false }) -> EmptyListDiagnosis {
+                            isIgnoredAuthor: (PullRequestInfo) -> Bool = { _ in false },
+                            part: ToReviewPart = .waiting,
+                            closedPart: ClosedPart = .all) -> EmptyListDiagnosis {
         // 탭 조건을 통과한 것만 대상이다. 승인 탭에서 "필터를 풀면 보인다" 고 하면 거짓말이 된다.
         let candidates = prs.filter {
-            PRVisibility.scopeIncludes(pr: $0, scope: scope, approvedInWindow: approvedInWindow($0))
+            PRVisibility.scopeIncludes(pr: $0, scope: scope, approvedInWindow: approvedInWindow($0), part: part,
+                                       closedPart: closedPart)
         }
         let reasonsByPR = candidates.map { pr in
             (pr, PRVisibility.hidingFilters(pr: pr, state: state, scope: scope,

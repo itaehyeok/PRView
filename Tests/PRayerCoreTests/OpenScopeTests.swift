@@ -30,12 +30,13 @@ final class OpenScopeTests: XCTestCase {
         XCTAssertFalse(included(pr, open))
     }
 
-    /// 리뷰 대기에서 빠지는 대신 '최근 승인' 과 '전체 PR' 에서는 그대로 보인다.
-    /// 그래야 "숨겼다" 가 아니라 "옮겼다" 가 된다.
+    /// To review 칸에서 빠지는 대신 Open 의 Approved 칸에 보인다(2026-12-21 — 그 전엔 All 칸, 12-18 전엔 Approved 탭).
+    /// 그래야 "숨겼다" 가 아니라 "옮겼다" 가 된다. 열린 PR 이라 Closed 에는 아직 없다.
     func testApprovedIsStillVisibleInOtherTabs() {
         let pr = approvedAtHead()
         XCTAssertTrue(included(pr, approvals, approved: true))
-        XCTAssertTrue(included(pr, all))
+        XCTAssertTrue(PRVisibility.scopeIncludes(pr: pr, scope: open, approvedInWindow: true, part: .approved))
+        XCTAssertFalse(included(pr, all))
     }
 
     /// 승인한 뒤 새 커밋이 와도 다시 띄우지 않는다 — 승인은 그대로 살아 있고, 리뷰 대기는 나를 부른 것만 모은다
@@ -78,10 +79,13 @@ final class OpenScopeTests: XCTestCase {
         XCTAssertTrue(included(pr, open))
     }
 
-    /// 코멘트만 남긴 것은 승인이 아니다 — 아직 내 몫이다.
-    func testCommentedStaysInTheQueue() {
-        let pr = Fixtures.pr(viewerHasReviewRequest: false, viewerLatestReviewState: "COMMENTED")
-        XCTAssertTrue(included(pr, open))
+    /// 코멘트만 남긴 것은 "내가 리뷰한 것" 이다 — To review 칸에서 빠진다. Approve 는 안 했으니 Approved 칸에도 없다
+    /// (2026-12-21 사용자 결정 — All 칸을 Approved 칸으로 바꿨다). 작성자가 새 커밋을 올리면 다시 기다린다(TabRestructureTests).
+    func testCommentedIsInNeitherPart() {
+        var pr = Fixtures.pr(viewerHasReviewRequest: false, viewerLatestReviewState: "COMMENTED")
+        pr.viewerLatestReviewCommit = pr.headRefOid
+        XCTAssertFalse(included(pr, open))
+        XCTAssertFalse(PRVisibility.scopeIncludes(pr: pr, scope: open, approvedInWindow: false, part: .approved))
     }
 
     /// 내 의견 리뷰는 `viewerDidAuthor` 로 가른다 — 로그인 이름을 몰라도 된다.
@@ -106,7 +110,7 @@ final class OpenScopeTests: XCTestCase {
         var pr = Fixtures.pr()
         pr.state = "MERGED"
         XCTAssertFalse(included(pr, open))
-        // 전체 PR 탭은 닫힘·머지를 보러 오는 곳이다.
+        // Merged 탭은 닫힘·머지를 보러 오는 곳이다.
         XCTAssertTrue(included(pr, all))
     }
 
@@ -123,8 +127,8 @@ final class OpenScopeTests: XCTestCase {
     func testDraftIsNotInTheQueue() {
         let pr = Fixtures.pr(isDraft: true)
         XCTAssertFalse(included(pr, open))
-        // 전체 PR 탭에는 그대로 있다. 내가 올린 초안은 맨 위 "내가 올린 PR" 그룹이 맡는다.
-        XCTAssertTrue(included(pr, all))
+        // 열린 초안은 Merged 에도 없다. 내가 올린 초안은 My 탭의 My PRs 가 맡는다(2026-12-18 탭 개편).
+        XCTAssertFalse(included(pr, all))
     }
 
     // MARK: 남아 있는 필터

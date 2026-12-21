@@ -111,18 +111,21 @@ struct PRayerApp: App {
             // 메뉴가 하나 더 생긴다(실측: File Edit View 보기 Window Help).
             // `.sidebar` 그룹에 넣어 원래 있는 View 메뉴 안으로 들어가게 한다.
             CommandGroup(after: .sidebar) {
-                // 순서는 화면의 탭과 같아야 한다 — PRListScopeKind 선언 순서가 기준이다.
+                // 순서는 화면의 탭과 같아야 한다 — 탭 줄(PRListScopeKind.tabKinds + My)이 기준이다.
                 // 메뉴에서 세 번째인데 화면에서 두 번째면, 키를 외우는 근거가 사라진다.
                 Button(PRListScopeKind.open.shortLabel) { show(.open) }
                     .keyboardShortcut("1", modifiers: .command)
-                Button(PRListScopeKind.myApprovals.shortLabel) { show(.myApprovals) }
-                    .keyboardShortcut("2", modifiers: .command)
                 Button(PRListScopeKind.recentAll.shortLabel) { show(.recentAll) }
-                    .keyboardShortcut("3", modifiers: .command)
-                // 탭 줄 맨 뒤의 "@me"(나를 부른 글의 기록) — 화면 순서대로 4.
-                Button(MentionStyle.label) {
+                    .keyboardShortcut("2", modifiers: .command)
+                // 탭 줄 뒤의 Saved·My(나를 부른 글) — 화면 순서대로 3·4.
+                Button(SavedTabInfo.label) {
                     UserDefaults.standard.set(true, forKey: "showPRList")
-                    model.switchListTab(to: .mentions)
+                    model.switchListTab(to: .saved)
+                }
+                .keyboardShortcut("3", modifiers: .command)
+                Button(MyTabInfo.label) {
+                    UserDefaults.standard.set(true, forKey: "showPRList")
+                    model.switchListTab(to: .my)
                 }
                 .keyboardShortcut("4", modifiers: .command)
 

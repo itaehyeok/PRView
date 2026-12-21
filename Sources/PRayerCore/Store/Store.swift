@@ -241,6 +241,26 @@ public actor Store {
         try? encoder.encode(mentionLog).write(to: AppPaths.mentionLogFile, options: .atomic)
     }
 
+    public func loadActivityLog() -> ActivityLog? {
+        guard let data = try? Data(contentsOf: AppPaths.activityLogFile) else { return nil }
+        return try? decoder.decode(ActivityLog.self, from: data)
+    }
+
+    public func save(activityLog: ActivityLog) {
+        try? encoder.encode(activityLog).write(to: AppPaths.activityLogFile, options: .atomic)
+    }
+
+    // MARK: - 저장한 PR (Saved 탭)
+
+    public func loadSavedPRs() -> SavedPRList? {
+        guard let data = try? Data(contentsOf: AppPaths.savedPRsFile) else { return nil }
+        return try? decoder.decode(SavedPRList.self, from: data)
+    }
+
+    public func save(savedPRs: SavedPRList) {
+        try? encoder.encode(savedPRs).write(to: AppPaths.savedPRsFile, options: .atomic)
+    }
+
     // MARK: - 사용 통계
 
     public func loadUsageStats() -> UsageStats? {

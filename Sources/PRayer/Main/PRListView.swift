@@ -19,11 +19,33 @@ struct PRListView: View {
             Divider()
             // 탭을 누르면 목록이 바뀌기 전에 이 칸을 흐리게 덮고 "여는 중" 을 띄운다(TabSwitchCover · AppModel+ListTab).
             VStack(spacing: 0) {
-                // "@me" 탭이면 목록 칸에 PR 대신 나를 부른 글의 기록을 연다(MentionListPane, 시안 B). 검색·필터는 PR 목록
-                // 몫이라 그동안 내린다.
-                if model.showingMentions {
-                    MentionListPane()
+                // My·Saved 탭이면 목록 칸에 그 탭을 연다(MyTabPane·SavedList). 검색·필터는 PR 목록 몫이라 그동안 내린다.
+                if model.showingSaved {
+                    SavedList()
+                } else if model.showingMy {
+                    MyTabPane()
                 } else {
+                    // Open 안의 두 칸(2026-12-18 사용자 결정, 둘째 칸은 12-21 에 Approved).
+                    if model.listScope.kind == .open {
+                        PartBar(parts: ToReviewPart.allCases,
+                                selected: model.reviewPart,
+                                label: \.label,
+                                count: { model.reviewPartCount($0) },
+                                landing: { $0 == .approved ? .myApprovals : nil },
+                                // 칸은 위 탭처럼 바로 바꾼다 — 애니메이션으로 감싸면 빠지는 행이 흐려지는 동안 새 칸의 행이 위에서부터
+                                // 펼쳐지며(listRowTransition) 두 목록이 겹쳐 보였다(2026-12-21 사용자: "셀이 생기는 애니메이션이 이상해").
+                                select: { part in model.reviewPart = part })
+                        Divider()
+                    }
+                    // Closed 안의 두 칸 — 끝난 PR 전부 · 그중 내가 올린 것(2026-12-21 사용자 결정).
+                    if model.listScope.kind == .recentAll {
+                        PartBar(parts: ClosedPart.allCases,
+                                selected: model.closedPart,
+                                label: \.label,
+                                count: { model.closedPartCount($0) },
+                                select: { part in model.closedPart = part })
+                        Divider()
+                    }
                     searchField
                     Divider()
                     // 건수·갱신 시각·새로고침. 받을 레포가 없으면 셀 것도 받을 것도 없다.
@@ -54,13 +76,16 @@ struct PRListView: View {
                             // 지연 스택의 높이 추정이 배치마다 바뀌는데, 그 사이 행이 애니메이션으로 빠지며 아래 행 자리가 매 프레임
                             // 바뀌었다. 목록은 많아야 탭 하나에 수십 건 + 검색 아래 구역 50건이라 다 그려도 된다.
                             VStack(spacing: 2) {
-                                // 내가 올린 것은 맨 위에 따로 묶는다(MyPRSection 주석 참고).
+                                // 내가 올린 열린 PR 은 맨 위에 따로 묶는다 — To review·Approved 어느 칸이든(MyPRSection 주석 참고).
+                                // 12-18 에 My 탭으로 옮겼다가 12-21 사용자 결정으로 되돌렸다. Open 탭이 아니면 비어 그리지 않는다.
                                 MyPRSection(onRowTap: { listFocused = true })
                                 ForEach(model.visiblePRs) { pr in
                                     PRRow(pr: pr) {
                                         listFocused = true
                                         model.clickListPR(pr)
                                     }
+                                        // Closed 의 My PRs 칸은 다 내 PR 이라 My PR 칩·내 PR 태그가 가르는 것이 없다.
+                                        .environment(\.prRowAllMine, model.listScope.kind == .recentAll && model.closedPart == .mine)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
                                         .background(rowBackground(pr))
@@ -154,7 +179,7 @@ struct PRListView: View {
             // 검색으로 아래 구역이 떠 있으면 위가 비어도 빈 화면을 덮지 않는다 — 위 구역 머리가 "… 에는 없음" 을 말한다.
             // 탭을 눌러 두고 바꾸기 전이면 "여는 중" 덮개가 말한다. 목록이 비었을 때만 읽는다 — 행이 있을 때 이 본문이
             // pendingListTab 을 읽으면 누를 때마다 행이 다 다시 돈다(AppModel+ListTab).
-            if !model.showingMentions, model.visiblePRs.isEmpty, model.pendingListTab == nil, loadingSkeleton == nil,
+            if !model.showingMy, !model.showingSaved, model.visiblePRs.isEmpty, model.pendingListTab == nil, loadingSkeleton == nil,
                !showsExtraSearch {
                 emptyState
             }
@@ -169,8 +194,9 @@ struct PRListView: View {
             // ⌘F 로 검색칸에 간다. 메뉴 편집 › 찾기 의 ⌘F 는 글 칸에 있을 때만 켜지고, 꺼진 메뉴는 키를 가져가지
             // 않아서 겹치지 않는다(리뷰 본문을 고치는 중이면 그 글 안 찾기가 그대로 뜬다).
             Button("PR 검색") {
-                // 멘션 기록을 보고 있었으면 PR 목록으로 돌아와 검색칸을 연다 — 기록 칸에는 검색칸이 없다.
-                model.showingMentions = false
+                // My·Saved 탭을 보고 있었으면 PR 목록으로 돌아와 검색칸을 연다 — 그 탭들에는 검색칸이 없다.
+                model.showingMy = false
+                model.showingSaved = false
                 searchFocused = true
             }
                 .keyboardShortcut("f", modifiers: .command)
@@ -282,6 +308,9 @@ struct PRListView: View {
             }
         }
         Divider()
+        // 나중에 다시 볼 PR — Saved 탭에 모인다(2026-12-18).
+        SaveMenuItem(pr: pr)
+        Divider()
         // "이 사람 것은 안 봐도 되는데" 하는 생각이 드는 자리가 여기다.
         Button(model.settings.isIgnoredAuthor(pr.author)
                ? "\(model.settings.displayName(pr.author)) 다시 보기"
@@ -382,7 +411,7 @@ struct PRListView: View {
     // MARK: - 검색: 지금 탭 / 그 밖
 
     /// 검색어가 있을 때 목록 아래에 지금 탭 밖 구역을 붙이는가(AppModel+Search). 위 구역(지금 탭)의 이름과 건수는 목록
-    /// 머리 줄(ListHeader — "To review 3건")이 이미 말해서 따로 머리를 달지 않는다 — 시안에는 있었지만 바로 아래에 같은 말이
+    /// 머리 줄(ListHeader — "Open 3건")이 이미 말해서 따로 머리를 달지 않는다 — 시안에는 있었지만 바로 아래에 같은 말이
     /// 두 번 나왔다. 아래까지 다 찾았는데 둘 다 비면 붙이지 않는다 — 지금의 빈 화면("검색어 지우기")이 그대로 뜬다.
     private var showsExtraSearch: Bool {
         guard model.extraSearchPlan != nil else { return false }
@@ -530,13 +559,13 @@ struct PRListView: View {
         let style = Self.tabRowStyle(width: tabRowWidth)
         // 가장 좁은 단계(10pt)에서는 탭 사이도 좁힌다 — 그래야 320pt 목록에 넷이 잘리지 않고 들어간다.
         return HStack(spacing: style.labelSize <= 10 ? 2 : 4) {
-            ForEach(PRListScopeKind.allCases) { kind in
+            // Open · Closed · Saved · My(2026-12-18 사용자 결정, 이름은 12-21). Approved·All PRs 탭은 뺐다 — PRListScopeKind.tabKinds 주석.
+            ForEach(PRListScopeKind.tabKinds) { kind in
                 ScopeTab(kind: kind, labelSize: style.labelSize)
             }
-            // 나를 부른 글의 기록(시안 B). PR 을 받는 탭이 아니라 맨 뒤에 둔다. 이름 "@me" 는 짧아서 기본 목록 폭에서도
-            // 12pt 그대로 들어간다. 접은 뒤에는 PR 탭이 먼저 자리를 잡는다 — 더 좁으면 PR 탭 글자가 예전처럼 줄어든다.
-            MentionsTab(compact: style.compactMentions, labelSize: style.labelSize)
-                .layoutPriority(style.compactMentions ? -1 : 1)
+            // PR 을 받는 탭이 아니라 뒤에 둔다.
+            SavedTab(labelSize: style.labelSize)
+            MyTab(labelSize: style.labelSize)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tabRowWidth = $0 }
@@ -727,7 +756,7 @@ struct PRListView: View {
         ContentUnavailableView {
             Label(Self.emptyTitle, systemImage: "checkmark.circle")
         } description: {
-            Text(model.listScope.emptyDescription(receivedAny: true))
+            Text(model.listScope.emptyDescription(receivedAny: true, part: model.reviewPart, closedPart: model.closedPart))
         } actions: {
             if let next = widerScope {
                 Button("\(next.label) 보기") { model.switchListTab(to: .scope(next)) }
@@ -805,6 +834,8 @@ struct PRRow: View {
     @Environment(AppModel.self) private var model
     /// 목록이 좁아지면 덜 중요한 조각을 뺀다.
     @Environment(\.prRowDensity) private var density
+    /// My PRs 칸처럼 다 내 PR 인 목록이면 My PR 칩과 내 PR 태그를 그리지 않는다.
+    @Environment(\.prRowAllMine) private var allMine
     let pr: PullRequestInfo
     /// 행을 누른 것과 같은 고르기. 행 안의 답글 칩이 PR 을 열 때 쓴다 — 칩이 누르기를 가져가 행의 누르기가 불리지 않는다.
     var select: () -> Void = {}
@@ -827,6 +858,8 @@ struct PRRow: View {
             ?? pending.map { .cancel(jobID: pr.id, isQueued: true, deep: $0.deep) }
             // 내 PR 도 AI 리뷰는 돌릴 수 있다 — My PR 칩이 Not reviewed 를 대신할 뿐이라 리뷰 버튼은 그대로 띄운다.
             ?? ((badge.badge == .notReviewed || badge.badge == .myPR) && pr.isOpen ? .review : nil)
+            // 어느 행이든 올리면 Save 가 뜬다 — 저장을 우클릭으로만 할 수 있으면 있는 줄 모른다(2026-12-18 사용자 결정, 시안 C).
+            ?? .save
         let tags = statusTags(badge: badge)
         // 작성자 아바타를 행의 첫 요소로 둔다 — 이름을 읽지 않아도 색과 머리글자로 잡히게.
         // 높이는 **상태 칩 줄 + 제목을 합친 덩어리의 가운데**에 맞춘다(사용자 결정, 2026-10-20).
@@ -855,8 +888,9 @@ struct PRRow: View {
                         .frame(width: 7, height: 7)
                         .help("승인 뒤 아직 안 본 소식이 있습니다 — 열면 사라집니다")
                 }
-                // 끝난 남의 PR 에 내가 한 일이 없으면 칩을 그리지 않는다(BadgeResult.showsChip).
-                if badge.showsChip {
+                // 끝난 남의 PR 에 내가 한 일이 없으면 칩을 그리지 않는다(BadgeResult.showsChip). 다 내 PR 인 목록에서는
+                // My PR 칩도 그리지 않는다(prRowAllMine) — 리뷰 결과(LGTM 등)를 말하는 칩은 그대로 둔다.
+                if badge.showsChip, !(allMine && badge.badge == .myPR) {
                     BadgeChip(result: badge)
                         // Approve 칩은 이 배지 자리에서 뜬다(ApprovalFlight). 날 차례인 행만 적는다.
                         .anchorPreference(key: ApprovalFlightAnchorsKey.self, value: .bounds) { anchor in
@@ -870,6 +904,13 @@ struct PRRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .fixedSize()
+                // 저장한 PR — 어느 탭에서 보든 번호 옆에 작게 표시한다(Saved 탭).
+                if model.isSaved(pr) {
+                    Image(systemName: "bookmark.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(Color.accentColor)
+                        .help("저장함 — Saved 탭")
+                }
                 // 시각 자리 — 리뷰가 걸려 있으면 시각 대신 진행 알약을 늘 보인다. 리뷰 전이면 행에 마우스를 올릴 때 리뷰 버튼을,
                 // 도는 중·대기 중이면 알약에 올릴 때 취소 버튼을 그 자리에 겹쳐 띄운다(RowTrailingSlot).
                 // 마지막 활동 시각은 따로 찍지 않는다 — 아래 Recent activity 첫 줄이 곧 그 시각이다.
@@ -929,7 +970,10 @@ struct PRRow: View {
     /// 마우스를 올리면 첫 줄 시각 자리에 띄우는 행 버튼. 리뷰가 돌기 시작하면 리뷰 버튼이 취소 버튼으로 바로 바뀐다.
     fileprivate enum RowAction: Equatable {
         case cancel(jobID: String, isQueued: Bool, deep: Bool)
+        /// 리뷰 단추 둘 + Save.
         case review
+        /// 리뷰할 것이 없는 행(리뷰했거나 끝난 PR) — Save 만.
+        case save
     }
 
     /// 시각 자리에 그릴 리뷰 진행. 끝난 잡은 잠깐만 "Done" 으로 남긴다 — 그 뒤엔 nil 이라 시각으로 돌아간다.
@@ -1040,7 +1084,7 @@ struct PRRow: View {
             tags.append(StatusTag(text: "Draft", color: .secondary))
         }
         if pr.viewerDidAuthor {
-            if badge.badge != .myPR {
+            if badge.badge != .myPR, !allMine {
                 tags.append(StatusTag(text: "내 PR", color: .secondary))
             }
         } else if pr.viewerHasReviewRequest, pr.viewerRequestedAsCodeOwner != true, !pr.viewerHasSubmittedReview {
@@ -1203,6 +1247,9 @@ private struct RowTrailingSlot: View {
                 RowCancelReviewButton(jobID: jobID, isQueued: isQueued, deep: deep, compact: compact)
             case .review:
                 RowReviewButtons(pr: pr, compact: compact)
+                RowSaveButton(pr: pr)
+            case .save:
+                RowSaveButton(pr: pr)
             }
         }
     }
@@ -1339,7 +1386,7 @@ struct FilterButton: View {
                     Divider()
                         .padding(.top, 2)
                     // 끌 수 있는 선택지가 아니라 이 탭의 정의다. 말해 주지 않으면 "왜 안 보이지" 가 된다.
-                    Text("'To review' 에는 닫힘·머지, 내가 Approve 한 PR, 초안이 나오지 않습니다 — 'All PRs'·'Approved' 와 맨 위 '내가 올린 PR' 에서 보세요.")
+                    Text("'To review' 칸에는 닫힘·머지, 내가 Approve 한 PR, 초안이 나오지 않습니다 — 'Approved' 칸과 'Closed' 탭에서 보세요. 내가 올린 열린 PR 은 맨 위에 따로 묶입니다.")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2273,7 +2320,7 @@ private struct ListFooter: View {
     }
 }
 
-/// 목록 맨 위 한 줄 — 왼쪽 "To review 24건", 오른쪽 "오후 2:40 갱신 ↻"(사용자 선택 2026-10-29, 시안 3-1). 검색줄
+/// 목록 맨 위 한 줄 — 왼쪽 "Open 24건", 오른쪽 "오후 2:40 갱신 ↻"(사용자 선택 2026-10-29, 시안 3-1). 검색줄
 /// 바로 아래, 내가 올린 PR 칸보다 위라 스크롤해도 늘 보이고, 새로고침을 목록 가까이에서 누른다 — 툴바의 새로고침
 /// 버튼은 이것과 겹쳐 지웠다(2026-11-02). ⌘R·↻ 로 다시 받을 때는 ↻ 자리에서 돌고, 2분마다 도는 폴링은 시각만 바뀐다(받을 때마다 움직이면 눈에 걸린다).
 ///
@@ -2321,7 +2368,7 @@ private struct ListHeader: View {
         .animation(.easeInOut(duration: 0.25), value: phase)
     }
 
-    /// "To review 24건" — 다 받고 연출이 끝났을 때의 수. 차례를 기다리는 새 행은 세고, 칩이 되어 떠나는 행은 뺀다 — 안
+    /// "Open 24건" — 다 받고 연출이 끝났을 때의 수. 차례를 기다리는 새 행은 세고, 칩이 되어 떠나는 행은 뺀다 — 안
     /// 그러면 행이 날아가고 펼쳐지는 동안 "9건" → "7건" 처럼 숫자가 오르내리며 깜빡인다. 처음 받는 중(빈 행 자리)에는
     /// 셀 것이 없어 탭 이름만.
     private var count: Text {
