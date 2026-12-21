@@ -33,6 +33,19 @@ final class ListRefreshChangeTests: XCTestCase {
     }
 
     /// 새 행은 많아도 한꺼번에 들이지 않는다 — 간격을 줄이고 화면에 들 만큼만 차례로 펼친다.
+    func testBackgroundRefetchDelay() {
+        let now = Date()
+        // 받은 적이 없으면 바로 받는다.
+        XCTAssertEqual(ListRefreshChange.backgroundRefetchDelay(fetchedAt: nil, now: now), 0)
+        // 2분 전에 받았으면 3분 뒤에.
+        XCTAssertEqual(ListRefreshChange.backgroundRefetchDelay(fetchedAt: now.addingTimeInterval(-120), now: now), 180,
+                       accuracy: 0.001)
+        // 간격이 지났으면 바로.
+        XCTAssertEqual(ListRefreshChange.backgroundRefetchDelay(fetchedAt: now.addingTimeInterval(-301), now: now), 0)
+        // 5분 간격으로 받은 목록은 Closed 를 열 때 조용히 다시 받는 범위 안이다.
+        XCTAssertLessThanOrEqual(ListRefreshChange.closedBackgroundInterval, ListRefreshChange.quietRefetchWindow)
+    }
+
     func testArrivalCadence() {
         XCTAssertEqual(ListRefreshChange.arrivalCadence(count: 0).steps, 0)
         XCTAssertEqual(ListRefreshChange.arrivalCadence(count: 3).interval, 0.14)

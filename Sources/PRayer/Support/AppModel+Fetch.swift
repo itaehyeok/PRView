@@ -104,7 +104,7 @@ extension AppModel {
 
     /// 지금 탭 말고도 늘 받아 두는 탭 — 리뷰 대기와 Approved(마지막에 고른 기간). 누르자마자 최신 목록이 보이고
     /// (`isListFresh`), 열지 않은 탭의 소식도 알 수 있다(사용자 결정 2026-11-02). 받는 값이 작아서(바뀐 것만) 기간에
-    /// 상관없이 매번 받는다. All PRs 는 건수가 많고 알릴 것이 없어 받지 않는다.
+    /// 상관없이 매번 받는다. Closed 는 건수가 많고 알릴 것이 없어 여기서 받지 않고 5분마다 따로 받는다(`startClosedRefresh`).
     func refreshInBackground() async {
         guard !DemoMode.isOn, !settings.enabledRepos.isEmpty, !isBackgroundRefreshing else { return }
         isBackgroundRefreshing = true
@@ -120,6 +120,49 @@ extension AppModel {
                 // 화면에 보이는 탭이 아니라 알리지 않는다. 다음 주기에 다시 받는다.
                 Log.info("뒤에서 받기 실패(\(scope.label)): \(error.localizedDescription)", "app")
             }
+        }
+    }
+
+    /// Closed 탭(마지막에 고른 기간)을 5분마다 뒤에서 받아 둔다(2026-12-21 사용자 결정). 예전에는 Closed 를 열 때만
+    /// 받아서, 몇 시간 묵은 목록이 먼저 보이고 받은 뒤 빠진 줄이 접히고 새 줄이 한꺼번에 펼쳐졌다. 받아 둔 목록이 5분 안쪽이면
+    /// 열 때 "가져오는 중" 없이 바뀐 한두 줄만 움직인다(`ListRefreshChange.quietRefetchWindow`).
+    ///
+    /// 마지막으로 받은 때부터 센다 — Closed 를 보고 있으면 그 탭의 1분 폴링이 받으므로 여기서는 받지 않고 기다린다.
+    /// 고리를 다시 시작해도(`startPolling`) 간격이 처음부터 다시 세어지지 않는다.
+    func startClosedRefresh() {
+        closedRefreshTask?.cancel()
+        closedRefreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let wait = self?.closedRefreshDelay() else { return }
+                if wait > 0 {
+                    try? await Task.sleep(for: .seconds(wait))
+                    continue
+                }
+                await self?.refreshClosedQuietly()
+                // 못 받았으면(실패·잠자기·Closed 를 보는 중) 받은 때가 그대로라 곧바로 다시 돌지 않게 한 간격 쉰다.
+                if self?.closedRefreshDelay() == 0 {
+                    try? await Task.sleep(for: .seconds(ListRefreshChange.closedBackgroundInterval))
+                }
+            }
+        }
+    }
+
+    private func closedRefreshDelay() -> TimeInterval {
+        ListRefreshChange.backgroundRefetchDelay(fetchedAt: lastFetched(scope(for: .recentAll)), now: Date())
+    }
+
+    private func refreshClosedQuietly() async {
+        guard !DemoMode.isOn, !settings.enabledRepos.isEmpty, !isSleeping else { return }
+        let scope = scope(for: .recentAll)
+        guard scope != listScope else { return }
+        let startedAt = Date()
+        do {
+            try await refreshQuietly(scope)
+            Log.info("뒤에서 받기(\(scope.label)): \(listCache[scope.storageValue]?.count ?? 0)건 · \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초", "app")
+        } catch is CancellationError {
+            return
+        } catch {
+            Log.info("뒤에서 받기 실패(\(scope.label)): \(error.localizedDescription)", "app")
         }
     }
 

@@ -611,6 +611,9 @@ final class AppModel {
     let claude = ClaudeRunner()
     let codex = CodexRunner()
     var pollTask: Task<Void, Never>?
+    /// Closed 탭을 5분마다 뒤에서 받는 고리(`startClosedRefresh`). 폴링 고리와 따로 돈다 — 기간이 길면 한 번에
+    /// 1분 가까이 걸려, 같은 고리에 두면 Open 을 받는 1분 주기가 그만큼 밀린다.
+    var closedRefreshTask: Task<Void, Never>?
     var workerTask: Task<Void, Never>?
     var runningTask: Task<Void, Never>?
     var clockTask: Task<Void, Never>?
@@ -2666,6 +2669,7 @@ final class AppModel {
     }
 
     func startPolling() {
+        startClosedRefresh()
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             // 지금 탭은 막 받았다(부르는 쪽). 다른 탭도 바로 받아 둔다 — 첫 주기까지 기다리면 그동안 눌렀을 때 옛 목록이 보인다.
@@ -2779,6 +2783,7 @@ final class AppModel {
     /// 앱 종료 시: 진행 중 자식 프로세스를 내리고 대기 중 초안을 즉시 저장한다.
     func teardown() {
         pollTask?.cancel()
+        closedRefreshTask?.cancel()
         clockTask?.cancel()
         runningTask?.cancel()
         workerTask?.cancel()

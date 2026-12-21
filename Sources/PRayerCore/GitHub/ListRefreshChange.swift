@@ -41,6 +41,19 @@ public struct ListRefreshChange: Equatable, Sendable {
     /// 들어온다. 방금 보던 목록을 다른 탭에 갔다 온 것만으로 다시 찾는 모습이 답답했다(사용자 요청 2026-10-28).
     public static let quietRefetchWindow: TimeInterval = 5 * 60
 
+    /// Closed 탭을 화면 밖에서 받아 두는 간격(2026-12-21 사용자 결정 — "살짝 긴 주기로", 5분). Open 처럼 1분마다 받기엔
+    /// 건수가 많고(7일 80건 안팎, 한 번에 10초쯤) 알릴 것도 없다. 이 간격 안에 받아 둔 목록이면 Closed 를 열 때
+    /// `quietRefetchWindow` 안이라 "가져오는 중" 없이 바뀐 줄만 움직인다.
+    public static let closedBackgroundInterval: TimeInterval = 5 * 60
+
+    /// 뒤에서 받는 탭을 다음에 받을 때까지 남은 시간(초). 받은 적이 없거나 간격이 지났으면 0 — 바로 받는다.
+    /// 마지막으로 받은 때부터 세므로, 그사이 사용자가 그 탭을 열어 받았으면 그만큼 미뤄진다.
+    public static func backgroundRefetchDelay(fetchedAt: Date?, now: Date,
+                                              interval: TimeInterval = closedBackgroundInterval) -> TimeInterval {
+        guard let fetchedAt else { return 0 }
+        return max(0, interval - now.timeIntervalSince(fetchedAt))
+    }
+
     /// 그 탭의 목록이 아직 새것인가. 지금 탭도 폴링 간격만큼은 묵은 채 보이니, 폴링 간격을 길게 잡았으면 그만큼은
     /// 새것으로 친다.
     public static func isFresh(fetchedAt: Date?, now: Date, pollSeconds: Int) -> Bool {
