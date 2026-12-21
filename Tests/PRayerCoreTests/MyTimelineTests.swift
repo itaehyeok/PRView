@@ -1,7 +1,7 @@
 import XCTest
 @testable import PRayerCore
 
-/// My 탭 한 줄기 — 나를 부른 글과 내가 한 일을 시간순으로 섞고, 칩으로 거르고, 날마다 자른다.
+/// My 탭 한 줄기 — 나를 부른 글과 내가 한 일을 시간순으로 섞고, 날마다 자른다.
 final class MyTimelineTests: XCTestCase {
     private let base = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -18,29 +18,19 @@ final class MyTimelineTests: XCTestCase {
 
     func testAllMixesBothNewestFirst() {
         let items = MyTimeline.items(mentions: [mention("m1", minutes: 10), mention("m2", minutes: 30)],
-                                     activity: [activity("a1", minutes: 20), activity("a2", minutes: 40)],
-                                     filter: .all)
+                                     activity: [activity("a1", minutes: 20), activity("a2", minutes: 40)])
         XCTAssertEqual(items.map(\.id), ["activity|a2", "mention|m2", "activity|a1", "mention|m1"])
-    }
-
-    func testFiltersKeepOneSide() {
-        let mentions = [mention("m1", minutes: 10)]
-        let activity = [activity("a1", minutes: 20)]
-        XCTAssertEqual(MyTimeline.items(mentions: mentions, activity: activity, filter: .mentions).map(\.id), ["mention|m1"])
-        XCTAssertEqual(MyTimeline.items(mentions: mentions, activity: activity, filter: .mine).map(\.id), ["activity|a1"])
     }
 
     /// 같은 시각이면 멘션이 앞 — 남이 부른 글이 먼저 눈에 들어오게.
     func testSameTimePutsMentionFirst() {
-        let items = MyTimeline.items(mentions: [mention("m1", minutes: 5)], activity: [activity("a1", minutes: 5)],
-                                     filter: .all)
+        let items = MyTimeline.items(mentions: [mention("m1", minutes: 5)], activity: [activity("a1", minutes: 5)])
         XCTAssertEqual(items.map(\.id), ["mention|m1", "activity|a1"])
     }
 
     /// 두 기록의 id 가 같아도 줄 id 는 겹치지 않는다.
     func testIDsDoNotCollideAcrossKinds() {
-        let items = MyTimeline.items(mentions: [mention("same", minutes: 1)], activity: [activity("same", minutes: 2)],
-                                     filter: .all)
+        let items = MyTimeline.items(mentions: [mention("same", minutes: 1)], activity: [activity("same", minutes: 2)])
         XCTAssertEqual(Set(items.map(\.id)).count, 2)
     }
 
@@ -48,8 +38,7 @@ final class MyTimelineTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
         let items = MyTimeline.items(mentions: [mention("m1", minutes: 0)],
-                                     activity: [activity("a1", minutes: 60 * 24), activity("a2", minutes: 60 * 24 + 5)],
-                                     filter: .all)
+                                     activity: [activity("a1", minutes: 60 * 24), activity("a2", minutes: 60 * 24 + 5)])
         let days = MyTimeline.days(items, calendar: calendar)
         XCTAssertEqual(days.count, 2)
         XCTAssertEqual(days[0].items.map(\.id), ["activity|a2", "activity|a1"])

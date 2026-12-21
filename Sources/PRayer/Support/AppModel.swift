@@ -405,14 +405,6 @@ final class AppModel {
             if showingMy, !oldValue { recordUsage(.mentionsOpen) }
         }
     }
-    /// My 탭 위 칩 — All(둘 다) · @me(나를 부른 글만) · Mine(내가 한 일만). 다음에 켤 때도 마지막에 고른 칩으로 연다.
-    var myFilter: MyTimelineFilter = MyTimelineFilter(rawValue: UserDefaults.standard.string(forKey: "myFilter") ?? "") ?? .all {
-        didSet {
-            guard myFilter != oldValue else { return }
-            UserDefaults.standard.set(myFilter.rawValue, forKey: "myFilter")
-            if myFilter != .all { recordUsage(.myFilter) }
-        }
-    }
     /// Open 탭에서 보는 칸 — To review(내가 아직 리뷰 안 한 것) · Approved(내가 Approve 한 열린 PR).
     var reviewPart: ToReviewPart = ToReviewPart(rawValue: UserDefaults.standard.string(forKey: "reviewPart") ?? "") ?? .waiting {
         didSet {

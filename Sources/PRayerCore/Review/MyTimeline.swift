@@ -1,17 +1,5 @@
 import Foundation
 
-/// My 탭 위의 칩 — 한 줄기에서 무엇을 볼까.
-public enum MyTimelineFilter: String, CaseIterable, Identifiable, Sendable {
-    /// 나를 부른 글과 내가 한 일 둘 다.
-    case all
-    /// 나를 부른 글(MentionRecord)만.
-    case mentions
-    /// 내가 한 일(ActivityRecord)만.
-    case mine
-
-    public var id: String { rawValue }
-}
-
 /// My 탭 한 줄기의 줄 하나 — 나를 부른 글이거나 내가 한 일.
 public enum MyTimelineItem: Identifiable, Sendable, Hashable {
     case mention(MentionRecord)
@@ -39,14 +27,11 @@ public enum MyTimelineItem: Identifiable, Sendable, Hashable {
 }
 
 /// My 탭의 한 줄기 — 나를 부른 글(MentionLog)과 내가 한 일(ActivityLog)을 시간순으로 섞는다(시안 A, 2026-12-21 사용자 결정).
-/// 12-21 오전에는 Mentions · Activity 두 칸이었다. 멘션 줄은 앞자리 아바타와 시각 옆 @me 칩으로 가른다(MentionRow, 시안 H).
+/// 12-21 오전에는 Mentions · Activity 두 칸이었다. 같은 날 위의 칩(All · @me · Mine)도 뺐다 — 늘 둘 다 본다(사용자 결정).
 public enum MyTimeline {
-    /// 고른 칩에 맞는 줄을 새것부터. 시각이 같으면 멘션을 앞에 둔다 — 남이 나를 부른 글이 먼저 눈에 들어오게.
-    public static func items(mentions: [MentionRecord], activity: [ActivityRecord],
-                             filter: MyTimelineFilter) -> [MyTimelineItem] {
-        var items: [MyTimelineItem] = []
-        if filter != .mine { items += mentions.map(MyTimelineItem.mention) }
-        if filter != .mentions { items += activity.map(MyTimelineItem.activity) }
+    /// 두 기록을 새것부터. 시각이 같으면 멘션을 앞에 둔다 — 남이 나를 부른 글이 먼저 눈에 들어오게.
+    public static func items(mentions: [MentionRecord], activity: [ActivityRecord]) -> [MyTimelineItem] {
+        let items = mentions.map(MyTimelineItem.mention) + activity.map(MyTimelineItem.activity)
         return items.sorted { lhs, rhs in
             if lhs.at != rhs.at { return lhs.at > rhs.at }
             if lhs.isMention != rhs.isMention { return lhs.isMention }

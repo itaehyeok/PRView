@@ -7,17 +7,6 @@ enum MyTabInfo {
     static let label = "My"
 }
 
-/// My 탭 위 칩의 이름. @me 는 목록 행의 @me 칩·필터의 @me 와 같은 말이다.
-extension MyTimelineFilter {
-    var label: String {
-        switch self {
-        case .all: return "All"
-        case .mentions: return MentionStyle.label
-        case .mine: return "Mine"
-        }
-    }
-}
-
 /// 탭 줄의 "Saved" — 내가 저장한 PR.
 enum SavedTabInfo {
     static let label = "Saved"

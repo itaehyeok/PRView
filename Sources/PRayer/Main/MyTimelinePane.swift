@@ -3,7 +3,7 @@ import AppKit
 import PRayerCore
 
 /// My 탭의 목록 — 나를 부른 글과 내가 한 일을 한 줄기로, 날마다 묶어서(시안 A, 2026-12-21 사용자 결정).
-/// 위 칩(All · @me · Mine, MyTabPane)으로 한쪽만 볼 수 있다. 멘션 줄은 앞자리 아바타와 시각 옆 @me 칩으로 가른다(MentionRow, 시안 H).
+/// 늘 둘 다 본다(위 칩은 12-21 에 뺐다). 멘션 줄은 앞자리 아바타와 시각 옆 @me 칩으로 가른다(MentionRow, 시안 H).
 /// 같은 PR 에서 두 번 했으면 두 줄이다. 줄을 누르면 그 PR 의 개요 탭에서 그 글로 간다.
 struct MyTimelinePane: View {
     @Environment(AppModel.self) private var model
@@ -11,13 +11,16 @@ struct MyTimelinePane: View {
     @State private var openedID: String?
 
     var body: some View {
-        let filter = model.myFilter
         let items = MyTimeline.items(mentions: model.mentionLog?.records ?? [],
-                                     activity: model.activityLog?.records ?? [],
-                                     filter: filter)
+                                     activity: model.activityLog?.records ?? [])
         Group {
             if items.isEmpty {
-                empty(filter)
+                ContentUnavailableView {
+                    Label("아직 기록이 없습니다", systemImage: "clock.arrow.circlepath")
+                } description: {
+                    Text("켜 둔 레포에서 나를 @멘션한 글과, 내가 남의 PR 에 남긴 Approve·리뷰·코멘트를 시간순으로 모읍니다.")
+                }
+                .frame(maxHeight: .infinity)
             } else {
                 list(items)
             }
@@ -70,33 +73,6 @@ struct MyTimelinePane: View {
                 model.recordUsage(.activityRowOpen)
                 model.openActivity(record)
             }
-        }
-    }
-
-    @ViewBuilder
-    private func empty(_ filter: MyTimelineFilter) -> some View {
-        switch filter {
-        case .all:
-            ContentUnavailableView {
-                Label("아직 기록이 없습니다", systemImage: "clock.arrow.circlepath")
-            } description: {
-                Text("켜 둔 레포에서 나를 @멘션한 글과, 내가 남의 PR 에 남긴 Approve·리뷰·코멘트를 시간순으로 모읍니다.")
-            }
-            .frame(maxHeight: .infinity)
-        case .mentions:
-            ContentUnavailableView {
-                Label("아직 나를 부른 글이 없습니다", systemImage: "at")
-            } description: {
-                Text("켜 둔 레포의 PR 본문·코멘트·리뷰·코드 코멘트에서 나를 @멘션한 글을 여기에 모읍니다. 알림을 꺼도 쌓입니다.")
-            }
-            .frame(maxHeight: .infinity)
-        case .mine:
-            ContentUnavailableView {
-                Label("아직 내가 남긴 기록이 없습니다", systemImage: "clock.arrow.circlepath")
-            } description: {
-                Text("켜 둔 레포에서 남의 PR 에 남긴 Approve·리뷰·코멘트를 시간순으로 모읍니다. GitHub 웹에서 한 것도 들어옵니다.")
-            }
-            .frame(maxHeight: .infinity)
         }
     }
 

@@ -54,8 +54,6 @@ public struct UsageStats: Codable, Sendable, Equatable {
         case mentionsRowOpen = "mentions.rowOpen"
         /// My 탭의 "모두 확인" 을 눌렀다.
         case mentionsMarkAll = "mentions.markAll"
-        /// My 탭 위 칩에서 @me 나 Mine 을 골랐다(All 로 돌아온 것은 세지 않는다).
-        case myFilter = "my.filter"
         /// My 탭의 내가 한 일 줄을 눌러 그 리뷰·코멘트로 갔다.
         case activityRowOpen = "activity.rowOpen"
         /// 모델 메뉴의 "Claude Code 업데이트…" 로 터미널 업데이트 창을 열었다(이 맥의 CLI 가 새 모델을 모를 때만 보인다).

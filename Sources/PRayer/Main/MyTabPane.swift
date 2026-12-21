@@ -141,32 +141,36 @@ private struct PartLandingSlot: ViewModifier {
     }
 }
 
-/// My 탭의 목록 칸 — 위에 칩(All · @me · Mine), 아래에 나를 부른 글과 내가 한 일의 한 줄기(MyTimelinePane).
+/// My 탭의 목록 칸 — 나를 부른 글과 내가 한 일의 한 줄기(MyTimelinePane).
 /// 2026-12-21 에 My PRs 칸을 Open 맨 위 묶음(MyPRSection)과 Closed 로 옮기고, 같은 날 Mentions · Activity 두 칸을
-/// 한 줄기로 합쳤다(시안 A, 사용자 결정). @me 의 숫자는 확인 안 한 멘션 수다. 있으면 오른쪽에 "모두 확인" 을 둔다.
+/// 한 줄기로 합쳤다(시안 A, 사용자 결정). 그 위의 칩(All · @me · Mine)도 같은 날 뺐다 — "정신없다", 늘 전체를 본다.
+/// 확인 안 한 멘션이 있을 때만 위에 한 줄(수 · "모두 확인")을 둔다. 다 확인하면 그 줄도 없다.
 struct MyTabPane: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let unread = model.unreadMentionCount
         VStack(spacing: 0) {
-            PartBar(parts: MyTimelineFilter.allCases, selected: model.myFilter, label: \.label,
-                    count: { $0 == .mentions && unread > 0 ? unread : nil },
-                    emphasized: { $0 == .mentions && unread > 0 },
-                    select: { model.myFilter = $0 })
-                .overlay(alignment: .trailing) {
-                    // 다 확인했으면 단추를 빼둔다 — 눌러도 할 일이 없다.
-                    if unread > 0 {
-                        Button("모두 확인") {
-                            model.recordUsage(.mentionsMarkAll)
-                            model.markAllMentionsRead()
-                        }
-                        .buttonStyle(.link)
+            if unread > 0 {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 6, height: 6)
+                    Text("확인 안 한 멘션 \(unread)")
                         .font(.caption)
-                        .padding(.trailing, 14)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("모두 확인") {
+                        model.recordUsage(.mentionsMarkAll)
+                        model.markAllMentionsRead()
                     }
+                    .buttonStyle(.link)
+                    .font(.caption)
                 }
-            Divider()
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                Divider()
+            }
             MyTimelinePane()
         }
     }
