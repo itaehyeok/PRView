@@ -103,7 +103,7 @@ struct PRListView: View {
                                                     .fill(Color.accentColor)
                                                     .frame(width: 3)
                                                     .padding(.vertical, 4)
-                                            } else if pr.isOpen, pr.viewerReviewedWithoutApproval {
+                                            } else if Self.awaitsMyApproval(pr) {
                                                 RoundedRectangle(cornerRadius: 1.5)
                                                     .fill(Color.orange)
                                                     .frame(width: 3)
@@ -547,10 +547,17 @@ struct PRListView: View {
             return MentionStyle.row
         }
         // 리뷰했지만 승인 전인 PR 은 옅게 칠해 눈에 띄게 둔다.
-        if pr.viewerReviewedWithoutApproval {
+        if Self.awaitsMyApproval(pr) {
             return Color.orange.opacity(0.07)
         }
         return .clear
+    }
+
+    /// 주황 바탕·왼쪽 막대 — 내가 리뷰는 했지만 아직 Approve 하지 않은 남의 열린 PR. 끝난 PR 은 칠하지 않고(rowFill),
+    /// 내 PR 도 뺀다(2026-12-21 사용자 결정) — 내 PR 에 코멘트를 달면 GitHub 이 그것도 내 리뷰(COMMENTED)로 쳐서 칠해졌는데,
+    /// 내 PR 은 내가 Approve 할 수 없어 "승인 전" 이 뜻이 없다.
+    private static func awaitsMyApproval(_ pr: PullRequestInfo) -> Bool {
+        pr.isOpen && !pr.viewerDidAuthor && pr.viewerReviewedWithoutApproval
     }
 
     /// 목록을 무엇으로 채울지 고르는 탭.
