@@ -37,6 +37,11 @@ struct PRListView: View {
                                 select: { part in model.reviewPart = part })
                         Divider()
                     }
+                    // 임시 — "내가 한 일" 줄의 두 모양을 바꿔 보는 단추. 하나로 정하면 지운다(MyActivityStyle).
+                    if model.listScope.kind == .recentAll {
+                        MyActivityStylePicker()
+                        Divider()
+                    }
                     searchField
                     Divider()
                     // 건수·갱신 시각·새로고침. 받을 레포가 없으면 셀 것도 받을 것도 없다.
@@ -960,7 +965,12 @@ struct PRRow: View {
                         .layoutValue(key: PRRowFactRoleKey.self, value: .labels)
                 }
             }
-            RecentActivityList(pr: pr, select: select)
+            // 끝난 PR 은 누가 했든 최근 활동 대신 **내가 한 일**만 한 줄로 보인다(2026-12-22 사용자 결정). 한 일이 없으면 줄이 없다.
+            if pr.isOpen {
+                RecentActivityList(pr: pr, select: select)
+            } else if let mine = MyActivitySummary(pr: pr, viewer: model.githubAccount?.login) {
+                MyActivityLine(summary: mine)
+            }
             }
         }
         .padding(.vertical, 3)
