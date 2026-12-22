@@ -7,6 +7,8 @@ public struct EngineStatus: Sendable, Equatable {
     /// `auth status` 가 실제로 답했는가. 명령이 돌지 못해도 `loggedIn` 은 false 라,
     /// 이것 없이는 "로그아웃" 과 "확인 못 함" 을 가르지 못한다(`AuthFailure.loginRecovered`).
     public var loginKnown: Bool
+    /// 이 로그인이 끝나는 시각. CLI 가 알려 주지 않으면 nil(`LoginNotice`).
+    public var loginExpiresAt: Date?
     /// 계정 요약(이메일·조직·플랜 또는 "ChatGPT").
     public var accountLabel: String?
     public var errorMessage: String?
@@ -17,11 +19,12 @@ public struct EngineStatus: Sendable, Equatable {
     public var versionVerified: Bool { version == AppInfo.verifiedClaudeVersion }
 
     public init(path: String, version: String? = nil, loggedIn: Bool = false, loginKnown: Bool = false,
-                accountLabel: String? = nil, errorMessage: String? = nil) {
+                loginExpiresAt: Date? = nil, accountLabel: String? = nil, errorMessage: String? = nil) {
         self.path = path
         self.version = version
         self.loggedIn = loggedIn
         self.loginKnown = loginKnown
+        self.loginExpiresAt = loginExpiresAt
         self.accountLabel = accountLabel
         self.errorMessage = errorMessage
     }

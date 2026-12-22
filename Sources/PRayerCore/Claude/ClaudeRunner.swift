@@ -127,10 +127,12 @@ public actor ClaudeRunner {
             let email: String?
             let orgName: String?
             let subscriptionType: String?
+            let loginExpiresAt: LoginNotice.ExpiryDate?
         }
         if let parsed = try? JSONDecoder().decode(AuthStatus.self, from: Data(result.stdout.utf8)) {
             status.loggedIn = parsed.loggedIn ?? false
             status.loginKnown = parsed.loggedIn != nil
+            status.loginExpiresAt = parsed.loginExpiresAt?.date
             status.accountLabel = [parsed.email, parsed.orgName, parsed.subscriptionType]
                 .compactMap { $0 }
                 .joined(separator: " · ")

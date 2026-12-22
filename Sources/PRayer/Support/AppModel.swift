@@ -177,6 +177,11 @@ final class AppModel {
     /// `auth status` 가 마지막으로 **실제로 답한** 로그인 여부. 명령이 돌지 못한 확인은 반영하지 않는다 —
     /// 그걸 로그아웃으로 치면 로그인하지 않았는데도 다음 확인에서 "다시 로그인했다" 고 판정한다.
     @ObservationIgnored private var lastKnownLogin: Bool?
+    /// 이미 말해 준 로그인 안내. 닫은 안내를 확인할 때마다 또 띄우지 않는다(`noteLoginNotice`).
+    @ObservationIgnored var shownLoginNotice: LoginNotice?
+    /// 그 안내 띠. 로그인이 풀리면 이것만 거둔다 — 리뷰 실패 안내는 건드리지 않는다.
+    @ObservationIgnored var loginNoticeBannerID: UUID?
+    @ObservationIgnored var claudeCheckedAt: Date?
     /// 터미널 로그인 창을 기다리는 상태(`LoginScript`).
     enum EngineLoginWait {
         case none
@@ -603,6 +608,7 @@ final class AppModel {
     let claude = ClaudeRunner()
     let codex = CodexRunner()
     var pollTask: Task<Void, Never>?
+    @ObservationIgnored var loginWatchTask: Task<Void, Never>?
     /// Closed 탭을 5분마다 뒤에서 받는 고리(`startClosedRefresh`). 폴링 고리와 따로 돈다 — 기간이 길면 한 번에
     /// 1분 가까이 걸려, 같은 고리에 두면 Open 을 받는 1분 주기가 그만큼 밀린다.
     var closedRefreshTask: Task<Void, Never>?
@@ -1390,6 +1396,7 @@ final class AppModel {
         observeActivation()
         startClock()
         await checkEngines()
+        startLoginWatch()
         await checkGitHub()
         if settings.onboardingCompleted {
             await refresh(reloadThresholds: true)
@@ -1452,14 +1459,18 @@ final class AppModel {
         if status.loginKnown {
             lastKnownLogin = status.loggedIn
         }
+        // 정기 확인이 5분마다 같은 줄을 쌓지 않게, 달라졌을 때만 적는다.
+        let changed = claudeStatus != status
         claudeStatus = status
+        claudeCheckedAt = Date()
         await noteEngineConnected(.claude, status: status)
-        Log.info("claude 상태: 설치=\(status.isInstalled) 로그인=\(status.loginKnown ? String(status.loggedIn) : "모름") 계정=\(status.accountLabel ?? "-") 버전=\(status.version ?? "-")", "app")
+        if changed { Log.info("claude 상태: 설치=\(status.isInstalled) 로그인=\(status.loginKnown ? String(status.loggedIn) : "모름") 만료=\(status.loginExpiresAt?.formatted(.iso8601) ?? "-") 계정=\(status.accountLabel ?? "-") 버전=\(status.version ?? "-")", "app") }
         refreshModelCatalogIfNeeded(path: path, status: status)
         refreshClaudeLatestIfNeeded(status: status)
         if recovered {
             noteEngineLoginRecovered()
         }
+        noteLoginNotice(status: status)
         return recovered
     }
 
@@ -2761,6 +2772,7 @@ final class AppModel {
     /// 앱 종료 시: 진행 중 자식 프로세스를 내리고 대기 중 초안을 즉시 저장한다.
     func teardown() {
         pollTask?.cancel()
+        loginWatchTask?.cancel()
         closedRefreshTask?.cancel()
         clockTask?.cancel()
         runningTask?.cancel()

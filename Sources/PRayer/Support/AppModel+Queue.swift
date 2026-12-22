@@ -242,6 +242,70 @@ extension AppModel {
         }
     }
 
+    /// 앱을 켜 둔 채로도 로그인이 끊긴 것을 알아채려고 5분마다 본다. 앱으로 돌아올 때도 보지만(`observeActivation`),
+    /// 계속 앞에 두고 쓰면 그 확인이 안 돈다. 0.3초쯤 걸리는 명령이라 부담이 없다.
+    ///
+    /// 목록 폴링에 얹지 않고 따로 돈다 — 목록을 받는 데 오래 걸리면 로그인 확인까지 같이 밀린다(실측 1분 넘게).
+    func startLoginWatch() {
+        guard !DemoMode.isOn else { return }
+        let interval = DebugLaunch.loginCheckInterval ?? 5 * 60
+        loginWatchTask?.cancel()
+        loginWatchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                // 마지막으로 본 때부터 센다 — 방금 앱으로 돌아와 봤으면 또 보지 않는다.
+                let sinceLast = Date().timeIntervalSince(self?.claudeCheckedAt ?? Date())
+                try? await Task.sleep(for: .seconds(max(1, interval - sinceLast)))
+                guard !Task.isCancelled, let self else { return }
+                guard !self.isSleeping, self.settings.watchedEngines.contains(.claude),
+                      Date().timeIntervalSince(self.claudeCheckedAt ?? .distantPast) >= interval else {
+                    // 볼 수 없는 동안(잠자기·Claude 를 안 씀) 1초마다 헛돌지 않게 한다.
+                    if self.isSleeping || !self.settings.watchedEngines.contains(.claude) {
+                        try? await Task.sleep(for: .seconds(60))
+                    }
+                    continue
+                }
+                await self.checkClaude()
+            }
+        }
+    }
+
+    /// 로그인이 끊겼거나 곧 끝나면 리뷰를 누르기 전에 먼저 말한다(`LoginNotice`). 같은 일은 한 번만 — 닫았으면 다시 띄우지 않는다.
+    func noteLoginNotice(status: EngineStatus) {
+        // 확인하지 못했으면 아무것도 바꾸지 않는다.
+        guard status.loginKnown else { return }
+        guard let notice = LoginNotice.current(status: status, now: Date()) else {
+            shownLoginNotice = nil
+            if let id = loginNoticeBannerID, banner?.id == id { banner = nil }
+            loginNoticeBannerID = nil
+            return
+        }
+        // 로그인하는 중이면 그 안내가 맡는다. Claude 를 쓰지 않는 사람에게는 말하지 않는다.
+        guard notice != shownLoginNotice, engineLoginWait == .none, settings.onboardingCompleted,
+              settings.watchedEngines.contains(.claude) else { return }
+        if let banner, banner.id != loginNoticeBannerID {
+            // 리뷰가 실패하며 뜬 로그인 안내면 이미 말한 것이다. 다른 안내면 덮지 않고 다음 확인 때 다시 본다.
+            if banner.clearsOnEngineLogin { shownLoginNotice = notice }
+            return
+        }
+        let message: String
+        switch notice {
+        case .loggedOut:
+            message = "Claude Code 로그인이 끊겼습니다 — 리뷰하려면 다시 로그인하세요."
+        case .expiring(let date):
+            message = "Claude Code 로그인이 곧 끝납니다(늦어도 \(date.formatted(Self.koreanDay))) — 미리 다시 로그인하면 리뷰가 끊기지 않습니다."
+        }
+        let shown = Banner(kind: .warning, message: message, actionTitle: "다시 로그인",
+                           clearsOnEngineLogin: true) { [weak self] in
+            self?.openEngineLogin()
+        }
+        banner = shown
+        loginNoticeBannerID = shown.id
+        shownLoginNotice = notice
+        Log.info("로그인 안내: \(notice)", "app")
+    }
+
+    private static let koreanDay: Date.FormatStyle = .dateTime.month().day().locale(Locale(identifier: "ko_KR"))
+
     private func finishEngineLogin(_ outcome: LoginScript.Outcome, startedAt: Date) async {
         Log.info("claude 로그인 창 끝남: \(outcome)", "app")
         await checkClaude()

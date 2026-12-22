@@ -97,6 +97,7 @@ import PRayerCore
 ///   목록을 받거나 바꾸는 동안 화면(오른쪽 상세 포함)이 얼마나 멈추는지 재는 용. `PRAYER_DEBUG_KEEP_LAYER=1` 과 같이 준다.
 /// - `PRAYER_DEBUG_LOGIN=waiting:3|notStarted:3|press:3,9` — 켜고 그 초 뒤에 로그인 끊김 안내를 띄우고 그 상태로 그린다(터미널은 안 연다).
 ///   press 는 "다시 로그인" 을 그 초마다 **정말로** 누른다 — 사본의 settings.json `claudePath` 를 가짜 스크립트로 바꾸고 쓴다.
+/// - `PRAYER_DEBUG_LOGIN_CHECK=5` — 켜 둔 채 로그인을 다시 보는 간격(초, 원래 5분). 끊김을 먼저 알리는지 볼 때.
 /// - `PRAYER_DEBUG_STATUS_ICON=checking|ok|warning|error` — 툴바 "상태" 아이콘만 그 단계로 그린다(팝오버 내용은 실제 상태 그대로).
 ///
 /// `open --env PRAYER_DEBUG_SELECT_PR=o/r#1 <앱>`. 툴바 팝오버는 `PRAYER_DEBUG_OPEN_POPOVER`(ToolbarPopover), 목록 필터 창은 그 값을 `filter` 로(FilterButton, 켜고 6초 뒤).
@@ -122,6 +123,7 @@ enum DebugLaunch {
         guard let parts = value("PRAYER_DEBUG_LOGIN")?.split(separator: ":"), parts.count == 2 else { return nil }
         return (String(parts[0]), parts[1].split(separator: ",").compactMap { Double($0) })
     }
+    static var loginCheckInterval: Double? { value("PRAYER_DEBUG_LOGIN_CHECK").flatMap(Double.init) }
     static var expandAll: Bool { value("PRAYER_DEBUG_EXPAND_ALL") == "1" }
     static var openReply: String? { value("PRAYER_DEBUG_OPEN_REPLY") }
     static var replyText: String? { value("PRAYER_DEBUG_REPLY_TEXT") }
