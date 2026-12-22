@@ -37,11 +37,6 @@ struct PRListView: View {
                                 select: { part in model.reviewPart = part })
                         Divider()
                     }
-                    // 임시 — "내가 한 일" 줄의 두 모양을 바꿔 보는 단추. 하나로 정하면 지운다(MyActivityStyle).
-                    if model.listScope.kind == .recentAll {
-                        MyActivityStylePicker()
-                        Divider()
-                    }
                     searchField
                     Divider()
                     // 건수·갱신 시각·새로고침. 받을 레포가 없으면 셀 것도 받을 것도 없다.
@@ -1061,8 +1056,11 @@ struct PRRow: View {
         .font(.caption2.monospacedDigit())
         .lineLimit(1)
         .fixedSize(horizontal: true, vertical: false)
-        ApprovalPill(count: pr.approvalCount, threshold: model.settings.approvalThreshold(for: pr),
-                     changesRequested: pr.reviewDecision == "CHANGES_REQUESTED")
+        // 승인이 몇 개 모였는지는 머지되기 전에만 쓸모 있다 — 끝난 PR 에는 두지 않는다(2026-12-22 사용자 결정).
+        if pr.isOpen {
+            ApprovalPill(count: pr.approvalCount, threshold: model.settings.approvalThreshold(for: pr),
+                         changesRequested: pr.reviewDecision == "CHANGES_REQUESTED")
+        }
         let replies = model.replyCounts(for: pr)
         if replies.total > 0 {
             ReplyChip(count: replies.total, unread: replies.unread) { model.openReplies(of: pr, select: select) }
