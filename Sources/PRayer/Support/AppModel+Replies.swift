@@ -1,7 +1,7 @@
 import Foundation
 import PRayerCore
 
-/// 내 코멘트 답글(MyCommentReplies) — 목록 행의 "Replies N" 칩과 개요 탭의 "새 답글" 줄. 종 아이콘 탭의 Reply 줄은
+/// 내 코멘트 답글(MyCommentReplies) — 열린 PR 행의 "Replies N" 칩과 개요 탭의 "새 답글" 줄. 종 아이콘 탭의 Reply 줄은
 /// 따로 남는 기록(MentionLog)이다.
 ///
 /// 읽음은 PR 을 열 때 적는다. 열어 둔 PR 은 새로고침으로 답글이 들어와도 바로 읽은 것으로 친다 — 화면에 떠 있으니까.

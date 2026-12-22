@@ -1061,7 +1061,8 @@ struct PRRow: View {
             ApprovalPill(count: pr.approvalCount, threshold: model.settings.approvalThreshold(for: pr),
                          changesRequested: pr.reviewDecision == "CHANGES_REQUESTED")
         }
-        let replies = model.replyCounts(for: pr)
+        // 끝난 PR 의 답글은 종 탭의 Reply 줄에서 본다 — 셋째 줄에는 두지 않는다(2026-12-22 사용자 결정).
+        let replies = pr.isOpen ? model.replyCounts(for: pr) : (total: 0, unread: 0)
         if replies.total > 0 {
             ReplyChip(count: replies.total, unread: replies.unread) { model.openReplies(of: pr, select: select) }
         }
