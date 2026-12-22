@@ -312,7 +312,8 @@ struct MainWindow: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: banner.id) {
                 // 오류는 사용자가 닫을 때까지 남긴다. 기다리는 안내는 기다림이 끝나면 앱이 바꾼다.
-                guard banner.kind != .error, !banner.inProgress else { return }
+                // 로그인 안내는 로그인이 확인될 때까지 남긴다 — 할 일이 남아 있는데 사라지면 다시 로그인할 버튼도 같이 없어진다.
+                guard banner.kind != .error, !banner.inProgress, !banner.clearsOnEngineLogin else { return }
                 try? await Task.sleep(for: .seconds(banner.kind == .warning ? 12 : 6))
                 if model.banner?.id == banner.id {
                     withAnimation(.easeOut(duration: 0.2)) { model.banner = nil }

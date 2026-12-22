@@ -177,8 +177,15 @@ final class AppModel {
     /// `auth status` 가 마지막으로 **실제로 답한** 로그인 여부. 명령이 돌지 못한 확인은 반영하지 않는다 —
     /// 그걸 로그아웃으로 치면 로그인하지 않았는데도 다음 확인에서 "다시 로그인했다" 고 판정한다.
     @ObservationIgnored private var lastKnownLogin: Bool?
-    /// 터미널 로그인 창이 끝나기를 기다리는 중인가(`LoginScript`). 그동안 로그인 안내는 "로그인하는 중" 이다.
-    var engineLoginInProgress = false
+    /// 터미널 로그인 창을 기다리는 상태(`LoginScript`).
+    enum EngineLoginWait {
+        case none
+        /// 로그인하는 중. 버튼은 그대로 살아 있다 — 창이 잘못돼도 다시 누를 수 있게(2026-12-22 사용자 결정, 시안 1).
+        case waiting
+        /// 창은 열었는데 로그인 명령이 시작되지 않았다(`LoginScript.startedSuffix`).
+        case notStarted
+    }
+    var engineLoginWait = EngineLoginWait.none
     @ObservationIgnored var engineLoginWatch: Task<Void, Never>?
     @ObservationIgnored var codexLoginWatch: Task<Void, Never>?
     /// 리뷰를 누른 횟수 — 누른 순서 번호를 매긴다(`nextReviewRequestOrder`). 화면이 읽지 않아 관찰하지 않는다.

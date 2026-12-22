@@ -96,7 +96,7 @@ extension AppModel {
                 banner = Banner(kind: .error, message: problem)
                 return
             }
-            watchEngineLogin(result: EngineLogin.resultFile(EngineLogin.claudeLoginName))
+            watchEngineLogin(EngineLogin.claudeLoginName)
         }
     }
 
@@ -113,7 +113,7 @@ extension AppModel {
             banner = Banner(kind: .error, message: problem)
             return
         }
-        watchEngineLogin(result: EngineLogin.resultFile(EngineLogin.claudeInstallName))
+        watchEngineLogin(EngineLogin.claudeInstallName)
     }
 
     /// 터미널에서 `claude update` 를 돌린다. 끝나면 상태를 다시 봐서, 버전이 바뀌었으면 모델 목록도 다시 묻는다
@@ -169,6 +169,7 @@ extension AppModel {
             let outcome = await LoginScript.waitForResult(at: url, timeout: Self.engineLoginTimeout)
             guard !Task.isCancelled, let self else { return }
             Log.info("codex 로그인 창 끝남: \(outcome)", "app")
+            self.closeLoginTerminal(EngineLogin.codexLoginName, after: outcome)
             await self.checkCodex(rediscover: true)
             if outcome == .succeeded, self.engineReady(.codex) {
                 await self.adoptReadyEngineIfNeeded()
@@ -183,24 +184,61 @@ extension AppModel {
     /// 앱으로 돌아오면 다시 확인하므로(`observeActivation`) 놓치지 않는다.
     private static let engineLoginTimeout: Duration = .seconds(600)
 
-    /// 터미널 로그인 창이 끝나기를 기다린다. 그동안 로그인 안내는 "로그인하는 중" 으로 바꿔 둔다 —
-    /// 다시 로그인 버튼이 그대로 있으면 눌렀는지 안 눌렀는지, 또 눌러야 하는지 헷갈린다.
+    /// 창을 열고 이만큼 안에 명령이 시작되지 않으면 막힌 것으로 본다. 실측은 1초 안에 시작한다 — 터미널을 처음 켜는 느린 맥도 넉넉하다.
+    private static let engineLoginStartTimeout: Duration = .seconds(8)
+
+    /// 터미널 로그인 창이 끝나기를 기다린다. 그동안 로그인 안내는 빙글이와 "로그인하는 중" 으로 바꾸되 다시 로그인 버튼은 남긴다.
+    /// 예전에는 버튼을 뺐다(눌렀는지 헷갈린다고) — 그랬더니 창이 잘못됐을 때 다시 누를 길이 없었다(2026-12-22 사용자).
     /// 창이 끝나면 그 자리에서 상태를 다시 본다. PRayer 로 돌아오지 않아도 안내가 닫힌다.
-    private func watchEngineLogin(result url: URL) {
+    private func watchEngineLogin(_ name: String) {
+        let url = EngineLogin.resultFile(name)
         engineLoginWatch?.cancel()
-        engineLoginInProgress = true
         let startedAt = Date()
-        if banner?.clearsOnEngineLogin == true {
-            banner = Banner(kind: .info,
-                            message: "터미널에서 로그인하는 중입니다 — 끝나면 이 안내는 저절로 닫힙니다.",
-                            clearsOnEngineLogin: true,
-                            inProgress: true)
-        }
+        setEngineLoginWait(.waiting)
         Log.info("claude 로그인 창 열림 — 끝나기를 기다림", "app")
         engineLoginWatch = Task { [weak self] in
+            let start = Task { [weak self] in await self?.watchEngineLoginStart(of: url) }
+            defer { start.cancel() }
             let outcome = await LoginScript.waitForResult(at: url, timeout: Self.engineLoginTimeout)
             guard !Task.isCancelled, let self else { return }
+            self.closeLoginTerminal(name, after: outcome)
             await self.finishEngineLogin(outcome, startedAt: startedAt)
+        }
+    }
+
+    /// 명령이 시작됐는지 본다. 안 됐으면 안내를 바꾸고, 뒤늦게 시작하면(터미널 질문에 답한 뒤) "로그인하는 중" 으로 되돌린다.
+    private func watchEngineLoginStart(of url: URL) async {
+        if await LoginScript.waitForStart(of: url, timeout: Self.engineLoginStartTimeout) { return }
+        guard !Task.isCancelled, engineLoginWait == .waiting else { return }
+        Log.info("claude 로그인 명령이 시작되지 않음", "app")
+        setEngineLoginWait(.notStarted)
+        guard await LoginScript.waitForStart(of: url, timeout: Self.engineLoginTimeout),
+              !Task.isCancelled, engineLoginWait == .notStarted else { return }
+        setEngineLoginWait(.waiting)
+    }
+
+    /// 기다리는 상태를 바꾸고, 떠 있는 로그인 안내도 거기에 맞춘다. 사용자가 안내를 닫았으면 새로 띄우지 않는다.
+    func setEngineLoginWait(_ wait: EngineLoginWait) {
+        engineLoginWait = wait
+        guard banner?.clearsOnEngineLogin == true, wait != .none else { return }
+        let waiting = wait == .waiting
+        banner = Banner(kind: waiting ? .info : .warning,
+                        message: waiting ? "터미널에서 로그인하는 중입니다." : "로그인이 시작되지 않았습니다.",
+                        actionTitle: "다시 로그인",
+                        clearsOnEngineLogin: true,
+                        inProgress: waiting) { [weak self] in
+            self?.openEngineLogin()
+        }
+    }
+
+    /// 로그인에 성공했거나 사용자가 창을 닫았으면 따로 띄운 터미널을 끈다 — 두면 창 없는 터미널이 독에 하나 더 남는다.
+    /// 실패했으면 이유를 읽을 수 있게 둔다(다시 누르면 그때 닫힌다).
+    private func closeLoginTerminal(_ name: String, after outcome: LoginScript.Outcome) {
+        guard outcome == .succeeded || outcome == .failed("hup") else { return }
+        Task {
+            // 결과를 남긴 뒤 스크립트와 셸이 마저 끝날 틈. 아직 도는 것이 있으면 터미널이 끝내도 되는지 묻는다.
+            try? await Task.sleep(for: .seconds(2))
+            EngineLogin.closeTerminal(name)
         }
     }
 
@@ -209,7 +247,7 @@ extension AppModel {
         await checkClaude()
         // 확인하는 사이 로그인 창을 또 열었으면 새 창의 기다림이 맡는다.
         guard !Task.isCancelled else { return }
-        engineLoginInProgress = false
+        setEngineLoginWait(.none)
         if outcome == .succeeded, claudeReady {
             // 로그인 명령이 성공했고 지금 로그인돼 있다. 상태 확인이 그 전 로그아웃을 못 봤어도
             // (`auth status` 가 만료를 모르는 경우) 다시 로그인한 것이 맞다.
@@ -221,7 +259,7 @@ extension AppModel {
         // 그 사이 앱으로 돌아와 다시 로그인한 것을 이미 확인했으면 그쪽 안내가 맞다.
         if engineLoginRecovered(after: startedAt) { return }
         // 기다리던 안내가 아직 떠 있을 때만 되돌린다. 사용자가 닫았거나 다른 안내로 바뀌었으면 그대로 둔다.
-        guard banner?.inProgress == true, banner?.clearsOnEngineLogin == true else { return }
+        guard banner?.clearsOnEngineLogin == true else { return }
         banner = Banner(kind: .error,
                         message: "로그인이 끝나지 않았습니다 — 다시 로그인하면 이어서 리뷰할 수 있습니다.",
                         actionTitle: "다시 로그인",

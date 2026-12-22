@@ -72,6 +72,39 @@ final class LoginScriptTests: XCTestCase {
         XCTAssertFalse(text.contains("로그인이"))
     }
 
+    /// 셸 설정을 건너뛴 창에는 사용자의 PATH 가 없다. CLI 폴더를 앞에 더하고, 건너뛰려고 준 `ZDOTDIR` 은 명령에 물려주지 않는다.
+    func testPathFoldersComeFirstAndZdotdirIsDropped() throws {
+        let tools = root.appendingPathComponent("my tools")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        let tool = tools.appendingPathComponent("prview-login-probe")
+        try "#!/bin/bash\n[ -z \"$ZDOTDIR\" ]\n".write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        let script = root.appendingPathComponent("claude-login.command")
+        try LoginScript.text(appName: "PRayer", title: "로그인", command: "prview-login-probe", resultPath: resultFile.path,
+                             pathFolders: [tools.path])
+            .write(to: script, atomically: true, encoding: .utf8)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [script.path]
+        process.environment = ["PATH": "/usr/bin:/bin", "ZDOTDIR": "/tmp/clean"]
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(LoginScript.outcome(fromResult: try String(contentsOf: resultFile, encoding: .utf8)), .succeeded)
+    }
+
+    /// 창이 열렸어도 명령이 시작되지 않을 수 있다(셸이 켜지며 묻는 말이 명령의 첫 글자를 가져감). 시작 표시로 그것을 안다.
+    func testScriptMarksItsStart() async throws {
+        let before = await LoginScript.waitForStart(of: resultFile, timeout: .milliseconds(150), interval: .milliseconds(50))
+        XCTAssertFalse(before)
+        _ = try run(command: "true")
+        let after = await LoginScript.waitForStart(of: resultFile, timeout: .milliseconds(150), interval: .milliseconds(50))
+        XCTAssertTrue(after)
+        // 결과를 읽으면 시작 표시도 같이 지운다 — 다음 창이 옛 표시를 보고 시작한 줄 알면 안 된다.
+        _ = await LoginScript.waitForResult(at: resultFile, timeout: .seconds(1), interval: .milliseconds(50))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: LoginScript.startedFile(for: resultFile).path))
+    }
+
     func testWaitReadsResultAndRemovesIt() async throws {
         let file = resultFile
         Task.detached {

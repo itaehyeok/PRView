@@ -17,11 +17,19 @@ public enum LoginScript {
 
     /// - Parameter resultPath: 끝나면 결과를 남길 파일. nil 이면 남기지 않는다(기다리는 쪽이 없는 창).
     /// - Parameter doneWord: 끝 안내에 넣을 일 이름과 조사("로그인이", "업데이트가"). 로그인 말고 다른 일에도 이 창을 쓴다.
+    /// - Parameter pathFolders: PATH 앞에 더할 폴더. 셸 설정을 건너뛴 창(`cleanShellFolder`)에는 사용자의 PATH 가 없어서,
+    ///   Node 로 도는 CLI 가 `node` 를 못 찾는다.
     public static func text(appName: String, title: String, command: String, resultPath: String?,
-                            doneWord: String = "로그인이") -> String {
+                            doneWord: String = "로그인이", pathFolders: [String] = []) -> String {
+        // 셸 설정을 건너뛰려고 준 값이라 로그인 명령에는 물려주지 않는다.
+        let setup = pathFolders.isEmpty ? "" : """
+
+            unset ZDOTDIR
+            export PATH=\(pathFolders.map { shellQuoted($0) + ":" }.joined())"$PATH"
+            """
         guard let resultPath else {
             return """
-                #!/bin/bash
+                #!/bin/bash\(setup)
                 echo "\(appName) — \(title)"
                 echo
                 \(command)
@@ -32,8 +40,9 @@ public enum LoginScript {
         // 창을 닫거나(HUP) Ctrl-C 로 멈춰도 결과를 남긴다 — 안 남기면 앱이 시간이 다 될 때까지
         // "로그인하는 중" 을 띄워 둔다. 결과는 임시 파일에 쓰고 옮겨, 반쯤 쓴 파일을 읽지 않게 한다.
         return """
-            #!/bin/bash
+            #!/bin/bash\(setup)
             RESULT=\(shellQuoted(resultPath))
+            : > "$RESULT\(startedSuffix)"
             finish() { printf '%s\\n' "$1" > "$RESULT.tmp" && mv -f "$RESULT.tmp" "$RESULT"; }
             trap 'finish hup; exit 129' HUP
             trap 'finish int; exit 130' INT
@@ -53,6 +62,28 @@ public enum LoginScript {
             """
     }
 
+    /// 스크립트가 시작하자마자 남기는 파일(결과 파일 이름 + 이것). 이게 안 생기면 창은 열렸는데 명령이 돌지 않은 것이다 —
+    /// 터미널은 셸을 띄우고 거기에 명령을 **쳐 주는데**, 셸이 켜지며 묻는 말(oh-my-zsh 업데이트)이 첫 글자를 대답으로 가져가면
+    /// 경로가 깨져 시작도 못 한다(2026-12-22 사용자). 결과도 영영 안 와서 앱은 10분 동안 "로그인하는 중" 이었다.
+    static let startedSuffix = ".started"
+
+    public static func startedFile(for result: URL) -> URL {
+        result.deletingLastPathComponent().appendingPathComponent(result.lastPathComponent + startedSuffix)
+    }
+
+    /// 스크립트가 시작할 때까지 기다린다. 시간 안에 시작하지 않았거나 기다림이 취소되면 false.
+    public static func waitForStart(of result: URL, timeout: Duration,
+                                    interval: Duration = .milliseconds(500)) async -> Bool {
+        let started = startedFile(for: result)
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while clock.now < deadline {
+            if FileManager.default.fileExists(atPath: started.path) { return true }
+            do { try await Task.sleep(for: interval) } catch { return false }
+        }
+        return false
+    }
+
     /// 결과 파일의 내용 → 결과. 스크립트는 종료 코드나 신호 이름 한 줄을 남긴다.
     public static func outcome(fromResult contents: String) -> Outcome {
         let value = contents.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -68,6 +99,7 @@ public enum LoginScript {
         while clock.now < deadline {
             if let data = try? Data(contentsOf: url) {
                 try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(at: startedFile(for: url))
                 return outcome(fromResult: String(decoding: data, as: UTF8.self))
             }
             do {

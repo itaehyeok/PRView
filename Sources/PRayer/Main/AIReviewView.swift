@@ -185,21 +185,28 @@ struct AIReviewView: View {
                              ? "checkmark.circle.fill"
                              : (job.state == .failed ? "exclamationmark.triangle.fill" : "xmark.circle"),
                            text: authExpired
-                             ? "Claude Code 로그인이 끊겼습니다. 다시 로그인하면 이어서 리뷰할 수 있습니다."
+                             ? (model.engineLoginWait == .notStarted
+                                ? "로그인이 시작되지 않았습니다. 터미널에 뜬 질문에 먼저 답한 뒤 다시 로그인하세요."
+                                : "Claude Code 로그인이 끊겼습니다. 다시 로그인하면 이어서 리뷰할 수 있습니다.")
                              : loggedInAgain
                              ? "Claude Code 에 다시 로그인했습니다. 이어서 리뷰할 수 있습니다."
                              : (job.state == .failed
                                 ? "리뷰가 실패했습니다: \(job.message ?? "원인을 알 수 없습니다.")"
                                 : (job.message ?? "리뷰를 취소했습니다."))) {
-                    if authExpired && model.engineLoginInProgress {
-                        // 눌러 놓고 터미널에서 로그인하는 중이다. 버튼을 또 두면 눌렀는지 헷갈린다.
-                        HStack(spacing: 6) {
+                    if authExpired && model.engineLoginWait == .waiting {
+                        // 빙글이가 이미 눌렀다는 것을, 옆 버튼이 다시 누를 수 있다는 것을 말한다(2026-12-22 사용자 결정, 시안 1).
+                        // 버튼은 테두리만 — 누르기 전의 파란 버튼이 그대로면 또 눌러야 하는 것처럼 보인다.
+                        HStack(spacing: 8) {
                             ProgressView()
                                 .controlSize(.small)
                             Text("터미널에서 로그인하는 중")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
+                            Button("다시 로그인") {
+                                model.openEngineLogin()
+                            }
                         }
+                        .fixedSize()
                     } else if authExpired {
                         Button("터미널에서 다시 로그인") {
                             model.openEngineLogin()

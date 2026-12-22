@@ -95,6 +95,8 @@ import PRayerCore
 ///   `PRAYER_DEBUG_TAB_HOLD=초` 를 같이 주면 누른 뒤 그만큼 목록을 안 바꿔 탭 색·"여는 중" 덮개를 찍을 수 있다.
 /// - `PRAYER_DEBUG_HANG_LOG=100` — 메인 스레드가 그 ms 넘게 막히면 로그에 "메인 멈춤 N ms" 를 남긴다(`MainHangLog`).
 ///   목록을 받거나 바꾸는 동안 화면(오른쪽 상세 포함)이 얼마나 멈추는지 재는 용. `PRAYER_DEBUG_KEEP_LAYER=1` 과 같이 준다.
+/// - `PRAYER_DEBUG_LOGIN=waiting:3|notStarted:3|press:3,9` — 켜고 그 초 뒤에 로그인 끊김 안내를 띄우고 그 상태로 그린다(터미널은 안 연다).
+///   press 는 "다시 로그인" 을 그 초마다 **정말로** 누른다 — 사본의 settings.json `claudePath` 를 가짜 스크립트로 바꾸고 쓴다.
 /// - `PRAYER_DEBUG_STATUS_ICON=checking|ok|warning|error` — 툴바 "상태" 아이콘만 그 단계로 그린다(팝오버 내용은 실제 상태 그대로).
 ///
 /// `open --env PRAYER_DEBUG_SELECT_PR=o/r#1 <앱>`. 툴바 팝오버는 `PRAYER_DEBUG_OPEN_POPOVER`(ToolbarPopover), 목록 필터 창은 그 값을 `filter` 로(FilterButton, 켜고 6초 뒤).
@@ -115,6 +117,10 @@ enum DebugLaunch {
         guard let raw = value("PRAYER_DEBUG_PRESS_TAB") else { return nil }
         let parts = raw.split(separator: ":", maxSplits: 1).map(String.init)
         return (parts[0], parts.count > 1 ? Double(parts[1]) ?? 6 : 6)
+    }
+    static var login: (state: String, delays: [Double])? {
+        guard let parts = value("PRAYER_DEBUG_LOGIN")?.split(separator: ":"), parts.count == 2 else { return nil }
+        return (String(parts[0]), parts[1].split(separator: ",").compactMap { Double($0) })
     }
     static var expandAll: Bool { value("PRAYER_DEBUG_EXPAND_ALL") == "1" }
     static var openReply: String? { value("PRAYER_DEBUG_OPEN_REPLY") }
@@ -372,6 +378,30 @@ struct DebugLaunchModifier: ViewModifier {
                 MainHangLog.start(thresholdMS: threshold)
             }
             #endif
+            if let login = DebugLaunch.login {
+                Task { @MainActor in
+                    var elapsed = 0.0
+                    for delay in login.delays {
+                        try? await Task.sleep(for: .seconds(delay - elapsed))
+                        elapsed = delay
+                        model.banner = Banner(kind: .error, message: "Claude Code 로그인이 끊겼습니다.", clearsOnEngineLogin: true)
+                        // 고른 PR(PRAYER_DEBUG_SELECT_PR)이 있으면 AI 리뷰 탭의 안내 상자도 같이 본다.
+                        if let pr = model.selectedPR {
+                            var job = ReviewJob(id: pr.id, repo: pr.repo, number: pr.number, title: pr.title, pr: pr, trigger: .manual)
+                            job.state = .failed
+                            job.message = "Failed to authenticate"
+                            job.startedAt = Date()
+                            model.jobs.removeAll { $0.id == pr.id }
+                            model.jobs.append(job)
+                        }
+                        switch login.state {
+                        case "waiting": model.setEngineLoginWait(.waiting)
+                        case "notStarted": model.setEngineLoginWait(.notStarted)
+                        default: model.openEngineLogin()
+                        }
+                    }
+                }
+            }
             if let press = DebugLaunch.pressTab {
                 // 아래 기다림들과 따로 돈다.
                 Task { @MainActor in
