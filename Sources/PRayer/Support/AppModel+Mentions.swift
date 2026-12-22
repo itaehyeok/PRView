@@ -12,6 +12,12 @@ struct MentionJump: Equatable {
     var isMention = true
 }
 
+/// 알림을 누르면 갈 대화의 글 — 대화 줄(`PRTimelineEntry.id`)과, 스레드면 그 안의 글(`MyCommentReply.id`).
+struct ConversationTarget: Equatable, Sendable {
+    let entryID: String
+    var replyID: String?
+}
+
 /// 나를 부른 글(MyMentions)로 옮겨 가기.
 extension AppModel {
     /// 목록 활동 줄의 @me 를 눌렀다 — 행을 누른 것처럼 고르고(`select`), 그 PR 로 옮겨 갔으면 개요 탭을 열어 그 글로 간다

@@ -1379,10 +1379,10 @@ final class AppModel {
         slackRequests = await store.loadSlackRequests()
         ledger = await store.loadLedger()
         showOnboarding = !settings.onboardingCompleted
-        NotificationRouter.shared.onSelect = { [weak self] prKey, entryID in
+        NotificationRouter.shared.onSelect = { [weak self] prKey, target in
             self?.recordUsage(.notificationOpen)
-            if let entryID {
-                self?.openMention(prKey: prKey, entryID: entryID)
+            if let target {
+                self?.openMention(prKey: prKey, entryID: target.entryID, replyID: target.replyID)
             } else {
                 self?.select(prKey: prKey)
             }
@@ -2618,24 +2618,26 @@ final class AppModel {
             return
         }
 
-        var notifiable: [(PullRequestInfo, PRChange, String?)] = []
+        var notifiable: [(PullRequestInfo, PRChange, ConversationTarget?)] = []
         for set in changeSets {
             for change in set.changes where prefs.allows(change) {
-                notifiable.append((set.pr, change, nil))
+                var target: ConversationTarget?
+                if case .repliesToMyComments = change { target = newestReplyTarget(in: set.pr) }
+                notifiable.append((set.pr, change, target))
             }
         }
         notifiable += mentionNotifications(newMentions, in: current, alongside: changeSets)
         sendChangeNotifications(notifiable)
     }
 
-    /// 모은 PR 변화 알림을 보낸다. 한꺼번에 많으면 하나로 묶는다. 세 번째 값은 멘션 알림이 갈 대화 줄.
-    func sendChangeNotifications(_ notifiable: [(PullRequestInfo, PRChange, String?)]) {
+    /// 모은 PR 변화 알림을 보낸다. 한꺼번에 많으면 하나로 묶는다. 세 번째 값은 멘션·답글 알림이 갈 글.
+    func sendChangeNotifications(_ notifiable: [(PullRequestInfo, PRChange, ConversationTarget?)]) {
         guard !notifiable.isEmpty else { return }
         Log.info("PR 변화 알림 \(notifiable.count)건", "notify")
 
         if notifiable.count <= 3 {
-            for (pr, change, entryID) in notifiable {
-                Notifier.prChange(pr: pr, change: change, entryID: entryID)
+            for (pr, change, target) in notifiable {
+                Notifier.prChange(pr: pr, change: change, target: target)
             }
         } else {
             // 한꺼번에 많이 바뀌면 알림 폭주 대신 요약 1건.

@@ -60,11 +60,12 @@ extension AppModel {
     /// 같은 글로 알림이 둘 오면 안 된다 — 같은 PR 에 다른 알림이 같이 나가면 그쪽이 맡는 글은 뺀다:
     /// 내 코멘트 답글이면서 나를 부른 글은 "내 코멘트 답글" 이, 새로 올라온 PR 의 본문 멘션은 "새 PR" 이 알린다.
     func mentionNotifications(_ added: [MentionRecord], in prs: [PullRequestInfo],
-                              alongside changeSets: [PRChangeSet] = []) -> [(PullRequestInfo, PRChange, String?)] {
+                              alongside changeSets: [PRChangeSet] = [])
+        -> [(PullRequestInfo, PRChange, ConversationTarget?)] {
         let prefs = settings.prChangeNotifications
         guard prefs.mentioned, !added.isEmpty else { return [] }
         let byKey = Dictionary(prs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var result: [(PullRequestInfo, PRChange, String?, Date)] = []
+        var result: [(PullRequestInfo, PRChange, ConversationTarget, Date)] = []
         for (prKey, records) in Dictionary(grouping: added, by: \.prKey) {
             guard let pr = byKey[prKey] else { continue }
             var records = records
@@ -77,9 +78,19 @@ extension AppModel {
                 records.removeAll { $0.place == .body }
             }
             guard let newest = records.max(by: { $0.at < $1.at }) else { continue }
-            result.append((pr, .mentioned(count: records.count), newest.entryID, newest.at))
+            result.append((pr, .mentioned(count: records.count),
+                           ConversationTarget(entryID: newest.entryID, replyID: newest.replyID), newest.at))
         }
         return result.sorted { $0.3 > $1.3 }.map { ($0.0, $0.1, $0.2) }
+    }
+
+    /// "내 코멘트 답글" 알림을 누르면 갈 곳 — 가장 새 답글. 예전에는 PR 만 열려서, 어느 글인지 찾아야 했고 그 글이 나를 부른
+    /// 것이면 종 숫자도 그대로 남았다.
+    func newestReplyTarget(in pr: PullRequestInfo) -> ConversationTarget? {
+        guard let reply = MyCommentReplies.replies(in: pr, viewer: githubAccount?.login).max(by: { $0.at < $1.at }),
+              let thread = pr.threads.first(where: { $0.id == reply.threadID }),
+              let threadAt = thread.comments.first.flatMap({ PRActivityBuilder.isoDate($0.createdAt) }) else { return nil }
+        return ConversationTarget(entryID: PRTimelineEntry.thread(thread, at: threadAt).id, replyID: reply.id)
     }
 
     /// 앱이 꺼져 있거나 잠든 동안 닫히거나 머지된 PR 에서 나를 부른 것을 찾아 기록에 넣는다(`MentionLog.catchUpQuery`).
