@@ -188,7 +188,8 @@ extension AppModel {
         seedDeparted(from: before, fetched: fetched, since: fetchedBefore, source: scope)
         // 알림은 리뷰 대기 목록으로 본다 — 열린 PR 전부라 새 PR·새 코멘트·머지 가능을 여기서 안다. 지금 탭의 refresh 도
         // 같은 기억(prSnapshots)에 합치므로 같은 소식이 두 번 오지 않는다.
-        if scope.kind == .open { detectChangesAndNotify(in: fetched) }
+        // 끝난 PR 에서는 종 탭에 넣을 답글만 찾는다 — 머지된 뒤에도 답글이 온다.
+        if scope.kind == .open { detectChangesAndNotify(in: fetched) } else { absorbReplies(from: fetched) }
         if !result.truncated {
             let cached = Store.CachedList(scope: key, savedAt: Date(), prs: fetched)
             Task { [store] in await store.save(list: cached) }

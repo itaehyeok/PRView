@@ -1,7 +1,13 @@
 import Foundation
 
-/// 나를 부른 글 하나 — 목록 탭 "@me" 의 한 줄.
+/// 남이 나에게 쓴 글 하나 — 종 아이콘 탭의 한 줄. 나를 @멘션한 글이거나, @ 없이 내 코드 코멘트에 온 답글이다.
 public struct MentionRecord: Codable, Sendable, Hashable, Identifiable {
+    /// 무엇 때문에 기록했나. 내 코멘트 답글이면서 나를 부른 글은 멘션 하나로만 남긴다 — 같은 글이 두 줄로 나오면 안 된다.
+    public enum Kind: String, Codable, Sendable {
+        case mention
+        case reply
+    }
+
     /// 어디서 불렀나. 줄에 "코멘트"·"코드 코멘트 · 파일:줄" 처럼 적는다.
     public enum Place: String, Codable, Sendable {
         case body
@@ -30,10 +36,14 @@ public struct MentionRecord: Codable, Sendable, Hashable, Identifiable {
     /// 코드 코멘트면 `MyCommentReply.id` 꼴의 키. 내 코멘트 답글이면서 나를 부른 글은 답글 알림과 겹치니 하나만 보내려고 둔다.
     public var replyID: String?
     public var isRead: Bool
+    /// nil 이면 멘션이다 — 답글을 같이 쌓기 전(2026-12-22) 파일에는 이 키가 없다.
+    public var kind: Kind?
+
+    public var isReply: Bool { kind == .reply }
 
     public init(id: String, prKey: String, prNumber: Int, prTitle: String, prState: String, author: String,
                 place: Place, path: String? = nil, line: Int? = nil, excerpt: String, at: Date, entryID: String,
-                replyID: String? = nil, isRead: Bool = false) {
+                replyID: String? = nil, isRead: Bool = false, kind: Kind? = nil) {
         self.id = id
         self.prKey = prKey
         self.prNumber = prNumber
@@ -48,10 +58,12 @@ public struct MentionRecord: Codable, Sendable, Hashable, Identifiable {
         self.entryID = entryID
         self.replyID = replyID
         self.isRead = isRead
+        self.kind = kind
     }
 }
 
-/// 나를 부른 글의 기록 — 목록 탭 "@me" 가 보인다(2026-12-01 사용자 결정, 시안 B — 11-23 에는 툴바 팝오버였다).
+/// 남이 나에게 쓴 글의 기록 — 종 아이콘 탭이 보인다(2026-12-01 사용자 결정, 시안 B — 11-23 에는 툴바 팝오버였다).
+/// 나를 부른 글에 더해, @ 없이 내 코드 코멘트에 온 답글도 쌓는다(2026-12-22 사용자 결정).
 ///
 /// 목록 활동 줄의 @me·필터의 @me 보기(MyMentions)는 지금 받아 둔 PR 만 본다. PR 이 닫혀 목록에서 빠지거나 코멘트가 받는
 /// 개수 밖으로 밀리면 사라진다. 여기는 한 번 찾은 멘션을 남겨 둔다 — 알림을 꺼 둬도 쌓이고, 확인했는지도 기억한다.
@@ -81,11 +93,16 @@ public struct MentionLog: Codable, Sendable, Equatable {
 
     public var unreadCount: Int { records.filter { !$0.isRead }.count }
 
-    /// 받은 PR 에서 나를 부른 글을 찾아 기록에 더한다. 이미 있는 것은 PR 제목·상태만 새로 적는다(확인 여부는 그대로).
+    /// 받은 PR 에서 나를 부른 글과 내 코멘트 답글을 찾아 기록에 더한다. 이미 있는 것은 PR 제목·상태만 새로 적는다(확인 여부는 그대로).
+    /// - Parameter replyRead: 답글을 어디까지 봤나. 그 PR 을 열어 이미 본 답글은 확인한 것으로 넣는다.
+    /// - Parameter repliesOnly: 멘션은 넣지 않는다. 알림을 보내지 않는 받기(내 활동 받기)가 새 멘션을 먼저 넣어 버리면, 뒤이은
+    ///   목록 받기가 이미 있는 것으로 보고 알리지 않는다. 답글 알림은 이 기록과 따로 간다(`PRChange.repliesToMyComments`).
     /// - Returns: 새로 더한 것 중 안 읽은 것. 알림이 쓴다.
     @discardableResult
-    public mutating func absorb(_ prs: [PullRequestInfo], viewer: String?, now: Date = Date()) -> [MentionRecord] {
+    public mutating func absorb(_ prs: [PullRequestInfo], viewer: String?, replyRead: MyReplyReadState? = nil,
+                                repliesOnly: Bool = false, now: Date = Date()) -> [MentionRecord] {
         guard let viewer, !viewer.isEmpty else { return [] }
+        markAnsweredRepliesRead(prs, viewer: viewer)
         var index = Dictionary(records.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         var added: [MentionRecord] = []
         var appended = false
@@ -94,14 +111,19 @@ public struct MentionLog: Codable, Sendable, Equatable {
         var floor = now.addingTimeInterval(-Self.memory)
         if records.count >= Self.maxRecords, let oldest = records.last?.at { floor = max(floor, oldest) }
         for pr in prs {
-            for var found in Self.mentions(in: pr, viewer: viewer) {
+            let replies = MyCommentReplies.replies(in: pr, viewer: viewer)
+            let seenReplies = Set(replies.filter { replyRead?.isUnread($0) == false }.map(\.id))
+            for var found in (repliesOnly ? [] : Self.mentions(in: pr, viewer: viewer))
+                + Self.plainReplies(replies, in: pr, viewer: viewer) {
                 if let at = index[found.id] {
                     records[at].prTitle = found.prTitle
                     records[at].prState = found.prState
+                    // 글을 고쳐 @ 를 넣거나 뺐을 수 있다.
+                    records[at].kind = found.kind
                     continue
                 }
                 guard found.at > floor else { continue }
-                found.isRead = found.at <= since
+                found.isRead = found.at <= since || (found.isReply && found.replyID.map(seenReplies.contains) ?? false)
                 index[found.id] = records.count
                 records.append(found)
                 appended = true
@@ -130,6 +152,30 @@ public struct MentionLog: Codable, Sendable, Equatable {
     @discardableResult
     public mutating func markRead(prKey: String, entryID: String) -> Bool {
         markRead(Set(records.filter { $0.prKey == prKey && $0.entryID == entryID }.map(\.id)))
+    }
+
+    /// 그 PR 을 열었다 — 답글은 연 것으로 본 것이다(`MyReplyReadState` 와 같은 규칙). 멘션은 그 글로 찾아가야 확인한 것이라 두고 간다.
+    @discardableResult
+    public mutating func markRepliesRead(prKey: String) -> Bool {
+        markRead(Set(records.filter { $0.prKey == prKey && $0.isReply }.map(\.id)))
+    }
+
+    /// 내가 그 스레드에 다시 답했으면(웹에서 했어도) 그 앞의 답글은 본 것이다.
+    private mutating func markAnsweredRepliesRead(_ prs: [PullRequestInfo], viewer: String) {
+        let waiting = records.filter { $0.isReply && !$0.isRead }
+        guard !waiting.isEmpty else { return }
+        let me = viewer.lowercased()
+        var answered: Set<String> = []
+        for pr in prs {
+            for record in waiting where record.prKey == pr.id {
+                guard let thread = pr.threads.first(where: { record.replyID?.hasPrefix("\($0.id)|") == true }),
+                      let lastMine = thread.comments.filter({ $0.author.lowercased() == me })
+                          .compactMap({ PRActivityBuilder.isoDate($0.createdAt) }).max(),
+                      lastMine > record.at else { continue }
+                answered.insert(record.id)
+            }
+        }
+        markRead(answered)
     }
 
     @discardableResult
@@ -221,5 +267,19 @@ public struct MentionLog: Codable, Sendable, Equatable {
             }
         }
         return found
+    }
+    /// 내 코멘트 답글 가운데 나를 부르지 않은 것. 부른 것은 `mentions` 가 넣는다. id 는 멘션과 같은 꼴이라, 글을 고쳐 @ 를
+    /// 넣으면 새 줄이 생기지 않고 그 줄이 멘션으로 바뀐다.
+    static func plainReplies(_ replies: [MyCommentReply], in pr: PullRequestInfo, viewer: String) -> [MentionRecord] {
+        replies.compactMap { reply in
+            guard !MyMentions.mentions(reply.comment.body, viewer: viewer),
+                  let thread = pr.threads.first(where: { $0.id == reply.threadID }),
+                  let threadAt = thread.comments.first.flatMap({ PRActivityBuilder.isoDate($0.createdAt) }) else { return nil }
+            return MentionRecord(id: "\(pr.id)|thread:\(reply.id)", prKey: pr.id, prNumber: pr.number, prTitle: pr.title,
+                                 prState: pr.state, author: reply.comment.author, place: .codeComment, path: thread.path,
+                                 line: thread.line, excerpt: MarkdownPreview.text(reply.comment.body, maxLength: excerptLength),
+                                 at: reply.at, entryID: PRTimelineEntry.thread(thread, at: threadAt).id, replyID: reply.id,
+                                 kind: .reply)
+        }
     }
 }

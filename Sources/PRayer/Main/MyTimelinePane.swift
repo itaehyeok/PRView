@@ -3,7 +3,8 @@ import AppKit
 import PRayerCore
 
 /// My 탭의 목록 — 나를 부른 글과 내가 한 일을 한 줄기로, 날마다 묶어서(시안 A, 2026-12-21 사용자 결정).
-/// 늘 둘 다 본다(위 칩은 12-21 에 뺐다). 멘션 줄은 앞자리 진한 남색 @ 와 남색 "Mention" 으로 가른다(MentionRow).
+/// 늘 둘 다 본다(위 칩은 12-21 에 뺐다). 남이 나에게 쓴 글은 앞자리 진한 남색 원과 남색
+/// "Mention"·"Reply" 로 가른다(MentionRow).
 /// 같은 PR 에서 두 번 했으면 두 줄이다. 줄을 누르면 그 PR 의 개요 탭에서 그 글로 간다.
 struct MyTimelinePane: View {
     @Environment(AppModel.self) private var model
@@ -18,7 +19,7 @@ struct MyTimelinePane: View {
                 ContentUnavailableView {
                     Label("아직 기록이 없습니다", systemImage: "clock.arrow.circlepath")
                 } description: {
-                    Text("켜 둔 레포에서 나를 @멘션한 글과, 내가 남의 PR 에 남긴 Approve·리뷰·코멘트를 시간순으로 모읍니다.")
+                    Text("켜 둔 레포에서 나를 @멘션한 글과 내 코멘트에 온 답글, 내가 남의 PR 에 남긴 Approve·리뷰·코멘트를 시간순으로 모읍니다.")
                 }
                 .frame(maxHeight: .infinity)
             } else {

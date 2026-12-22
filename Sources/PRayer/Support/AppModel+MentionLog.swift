@@ -1,15 +1,16 @@
 import Foundation
 import PRayerCore
 
-/// 나를 부른 글의 기록(MentionLog) — My 탭 한 줄기(MyTimelinePane)와 멘션 알림.
+/// 남이 나에게 쓴 글의 기록(MentionLog) — My 탭 한 줄기(MyTimelinePane)와 멘션 알림. @ 없이 내 코멘트에 온 답글도 같이 쌓는다.
 ///
 /// 받을 때마다(`detectChangesAndNotify`) 그 목록의 PR 에서 찾아 쌓는다. 앱을 켤 때·잠에서 깰 때는 그동안 닫히거나 머지된
 /// PR 에서도 찾는다(`catchUpMentions`) — 늘 받는 리뷰 대기 목록은 열린 PR 만 받아서, 그사이 닫힌 PR 의 멘션은 안 보인다.
 ///
 /// 확인은 사람이 그 글로 찾아갔을 때만 적는다: @me 탭의 줄·목록 활동 줄의 @me·멘션 알림을 누르거나 "모두 확인". PR 을 열기만
-/// 해서는 적지 않는다 — AI 리뷰 탭을 보고 있었다면 그 글을 본 것이 아니다.
+/// 해서는 적지 않는다 — AI 리뷰 탭을 보고 있었다면 그 글을 본 것이 아니다. 답글(`isReply`)은 PR 을 열면 확인한 것이다 —
+/// 개요 탭의 "새 답글" 과 같은 규칙이다(`absorbRepliesOfSelectedPR`).
 extension AppModel {
-    /// "@me" 탭의 숫자.
+    /// 종 아이콘 탭의 숫자 — 확인 안 한 멘션과 답글.
     var unreadMentionCount: Int { mentionLog?.unreadCount ?? 0 }
 
     func loadMentionLog() async {
@@ -25,16 +26,33 @@ extension AppModel {
     }
 
     /// 받은 PR 에서 나를 부른 글을 기록에 더한다.
-    /// - Returns: 새로 들어온 안 읽은 것(알림이 쓴다).
+    /// - Returns: 새로 들어온 안 읽은 멘션(알림이 쓴다). 답글 알림은 PR 변화 감지가 따로 보낸다.
     @discardableResult
     func absorbMentions(from prs: [PullRequestInfo]) -> [MentionRecord] {
         guard var log = mentionLog, let login = githubAccount?.login else { return [] }
-        let added = log.absorb(prs, viewer: login)
+        let added = log.absorb(prs, viewer: login, replyRead: myReplyRead).filter { !$0.isReply }
         // 제목·상태만 새로 적고 바뀐 것이 없으면 쓰지 않는다 — 받을 때마다 파일을 다시 쓰게 된다.
         guard log != mentionLog else { return added }
         mentionLog = log
         save(mentionLog: log)
         return added
+    }
+
+    /// 내 활동을 받은 PR(내가 리뷰·코멘트한 것, 닫힌 것도)에서 답글만 기록에 더한다. 멘션 검색은 @ 가 있는 PR 만 찾아서,
+    /// 앱이 꺼진 동안 닫힌 PR 의 @ 없는 답글은 여기서만 들어온다.
+    func absorbReplies(from prs: [PullRequestInfo]) {
+        guard var log = mentionLog, let login = githubAccount?.login else { return }
+        log.absorb(prs, viewer: login, replyRead: myReplyRead, repliesOnly: true)
+        guard log != mentionLog else { return }
+        mentionLog = log
+        save(mentionLog: log)
+    }
+
+    /// 그 PR 을 열었다 — 그 PR 의 답글은 확인한 것이다.
+    func markRepliesRead(prKey: String) {
+        guard var log = mentionLog, log.markRepliesRead(prKey: prKey) else { return }
+        mentionLog = log
+        save(mentionLog: log)
     }
 
     /// 새 멘션을 PR 마다 알림 하나로 묶는다. 누르면 그 PR 에서 가장 새 멘션으로 간다.

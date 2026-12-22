@@ -393,7 +393,11 @@ struct OverviewTab: View {
                 model.mentionJump = nil
                 if let index = mentionEntryIDs(entries).firstIndex(of: jump.entryID) { mentionCursor = index }
                 // 나를 부른 글이면 그 문단으로, 내가 한 일(@ 없음)이거나 문단을 못 찾으면 글 상자째.
-                let paragraph = jump.isMention ? paragraphTarget(jump.entryID, replyID: jump.replyID, in: entries) : nil
+                // 나를 부르지 않은 답글이면 그 답글만.
+                let paragraph = jump.isMention
+                    ? paragraphTarget(jump.entryID, replyID: jump.replyID, in: entries)
+                        ?? replyTarget(jump.entryID, replyID: jump.replyID, in: entries)
+                    : nil
                 focusMention(jump.entryID, proxy: proxy, flashesBox: paragraph == nil, paragraph: paragraph)
             }
         }
@@ -432,7 +436,7 @@ struct OverviewTab: View {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             withAnimation(.smooth(duration: 0.35)) {
-                proxy.scrollTo(paragraph == nil ? entryID : MentionParagraphFocus.anchorID, anchor: UnitPoint(x: 0.5, y: 0.3))
+                proxy.scrollTo(paragraph?.anchorID ?? entryID, anchor: UnitPoint(x: 0.5, y: 0.3))
             }
             try? await Task.sleep(for: .milliseconds(380))
             guard !Task.isCancelled else { return }
@@ -495,16 +499,33 @@ struct OverviewTab: View {
         return ParagraphTarget(entryID: entryID, replyID: reply)
     }
 
-    /// 나를 부른 문단이 있는 글(`paragraphTarget`).
+    /// 나를 부르지 않은 답글로 간다(종 탭의 Reply) — 가리킬 문단이 없으니 그 답글 전체가 깜빡인다. 스레드의 첫
+    /// 글이거나 글이 지워졌으면 nil 이고, 그때는 스레드 상자째 깜빡인다.
+    private func replyTarget(_ entryID: String, replyID: String?, in entries: [PRTimelineEntry]) -> ParagraphTarget? {
+        guard let replyID, case .thread(let thread, _) = entries.first(where: { $0.id == entryID }),
+              thread.comments.dropFirst().contains(where: { "\(thread.id)|\(MyCommentReplies.key($0))" == replyID })
+        else { return nil }
+        return ParagraphTarget(entryID: entryID, replyID: replyID, isWholeReply: true)
+    }
+
+    /// 나를 부른 문단이 있는 글(`paragraphTarget`) 또는 통째로 깜빡일 답글(`replyTarget`).
     private struct ParagraphTarget: Equatable {
         let entryID: String
         let replyID: String?
+        var isWholeReply = false
+
+        /// 스크롤해 갈 자리.
+        var anchorID: String {
+            if isWholeReply, let replyID { return ThreadCard.replyAnchorID(replyID) }
+            return MentionParagraphFocus.anchorID
+        }
     }
 
     /// 그 글에 넘길 문단 깜빡임. 다른 글에는 nil.
     private func paragraphFocus(for entryID: String) -> MentionParagraphFocus? {
         guard let paragraphFocus, paragraphFocus.entryID == entryID else { return nil }
-        return MentionParagraphFocus(replyID: paragraphFocus.replyID, level: arrivalLevel)
+        return MentionParagraphFocus(replyID: paragraphFocus.replyID, level: arrivalLevel,
+                                     isWholeReply: paragraphFocus.isWholeReply)
     }
 
     /// 대화 머리의 "@me N" — 누를 때마다 다음 멘션으로, 끝에서는 처음으로 돈다.
@@ -2080,7 +2101,14 @@ struct ThreadCard: View {
 
     /// 그 글에만 문단 깜빡임을 넘긴다 — 다른 글이 나를 불렀어도 그 문단에는 스크롤 자리를 달지 않는다.
     private func paragraphFocus(for comment: ReviewThreadComment) -> MentionParagraphFocus? {
-        isMentionTarget(comment) ? mentionParagraph : nil
+        guard isMentionTarget(comment), mentionParagraph?.isWholeReply == false else { return nil }
+        return mentionParagraph
+    }
+
+    /// 종 탭의 Reply 로 옮겨 온 답글이면 그 글 전체의 깜빡임 진하기.
+    private func replyFlash(for comment: ReviewThreadComment) -> Double {
+        guard isMentionTarget(comment), let focus = mentionParagraph, focus.isWholeReply else { return 0 }
+        return focus.level
     }
 
     /// 새 답글이 앞 세 글 밖에 있으면 다 펼친다 — 새 답글을 보러 열었는데 "더 보기" 뒤에 숨어 있으면 안 된다.
@@ -2118,6 +2146,8 @@ struct ThreadCard: View {
                     CommentBubble(comment: comment, isReply: true)
                         .environment(\.mentionParagraph, paragraphFocus(for: comment))
                         .background(Color.accentColor.opacity(isMarked(comment) ? 0.05 : 0))
+                        .arrivalFlash(replyFlash(for: comment), cornerRadius: 6,
+                                      inset: EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
                         // 다 본 답글 칩이 이 글로 스크롤한다(OverviewTab.scrollToLatestReply) — 키는 `MyCommentReply.id` 와 같은 꼴.
                         .id(Self.replyAnchorID("\(thread.id)|\(MyCommentReplies.key(comment))"))
                 }

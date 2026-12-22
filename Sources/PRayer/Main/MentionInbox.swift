@@ -2,11 +2,13 @@ import SwiftUI
 import AppKit
 import PRayerCore
 
-/// 나를 부른 글 한 줄 — My 탭 한 줄기(MyTimelinePane)에 내가 한 일과 섞여 놓인다. 모양은 내가 한 일 줄과 같은 두 줄
+/// 남이 나에게 쓴 글 한 줄(나를 부른 글 · 내 코멘트 답글) — My 탭 한 줄기(MyTimelinePane)에 내가 한 일과 섞여 놓인다. 모양은 내가 한 일 줄과 같은 두 줄
 /// (MyTimelineRowBody): 첫 줄 PR 제목 · #번호 · 시각, 둘째 줄 남색 "Mention". 누르면 그 글로 가고 확인한 것이 된다.
 ///
 /// 앞자리는 진한 남색 원 안의 흰 @ 다(2026-12-21 사용자 결정, 아이콘 2번). 내 줄의 옅은 원(초록 ✓·파랑 말풍선)보다 짙어
 /// 남이 나를 부른 줄이 먼저 눈에 든다. 그 전엔 보낸 사람 아바타였고, 둘째 줄도 "○○ mentioned you" 를 거쳐 한 단어가 됐다.
+/// 내 코멘트에 @ 없이 온 답글은 같은 남색에 아이콘(↩)과 글자("Reply")만 다르다(2026-12-22 사용자 결정, 시안 1번) — 진한 남색은
+/// "남이 나에게 쓴 글" 이다. 답글이면서 나를 부른 글은 Mention 한 줄로만 나온다(MentionLog).
 /// 보낸 사람과 글 첫머리는 마우스를 올리면 뜬다(help). 확인 안 함은 왼쪽 파란 점이다. 바탕은 칠하지 않는다.
 struct MentionRow: View {
     @Environment(AppModel.self) private var model
@@ -23,13 +25,13 @@ struct MentionRow: View {
                     .frame(width: MyTimelineRowLayout.dotSlot, height: 6)
                     .padding(.top, 8)
                     .accessibilityLabel(record.isRead ? "" : "확인 안 함")
-                Image(systemName: "at")
-                    .font(.system(size: 11, weight: .bold))
+                Image(systemName: record.isReply ? "arrowshape.turn.up.left.fill" : "at")
+                    .font(.system(size: record.isReply ? 10 : 11, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(MentionStyle.badge))
             } detail: {
-                Text("Mention")
+                Text(record.isReply ? "Reply" : "Mention")
                     .fontWeight(.medium)
                     .foregroundStyle(MentionStyle.look.tint)
             }
@@ -66,7 +68,7 @@ struct MentionRow: View {
     /// 마우스를 올리면 — 누가 · 어디서, 그리고 글 첫머리. 줄에서 뺀 것을 여기서 본다.
     private var helpText: String {
         let who = model.settings.displayName(record.author)
-        let head = "\(who) · \(placeLabel)"
+        let head = record.isReply ? "\(who) · 내 코멘트에 답글 · \(placeLabel)" : "\(who) · \(placeLabel)"
         return record.excerpt.isEmpty ? head : "\(head)\n\(record.excerpt)"
     }
 

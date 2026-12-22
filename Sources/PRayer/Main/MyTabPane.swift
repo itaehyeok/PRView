@@ -5,7 +5,7 @@ import PRayerCore
 /// 탭 줄 맨 뒤의 종 아이콘 탭 — 나를 부른 글과 내가 한 일의 한 줄기를 목록 칸에 연다(MyTabPane, 2026-12-18 사용자 결정, 12-21 한 줄기로).
 ///
 /// 글자 없이 종 아이콘만 둔다(12-21 사용자 결정 — 그 전 이름은 "My"). 고르면 채운 종(`bell.fill`)이 된다 — 다른 탭이 고르면
-/// 글자가 굵어지는 것과 같은 표시다. 뒤의 숫자는 확인 안 한 멘션 수다 — 예전 "@me" 탭이 하던 일이다.
+/// 글자가 굵어지는 것과 같은 표시다. 뒤의 숫자는 확인 안 한 멘션·답글 수다 — 예전 "@me" 탭이 하던 일이다.
 struct MyTab: View {
     @Environment(AppModel.self) private var model
     /// 탭 글자 크기 — 다른 탭과 같이 줄어든다(PRListView.tabRowStyle).
@@ -49,10 +49,10 @@ struct MyTab: View {
             .fixedSize()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(unread > 0 ? "\(MyTabInfo.label), 확인 안 한 멘션 \(unread)건" : MyTabInfo.label)
+        .accessibilityLabel(unread > 0 ? "\(MyTabInfo.label), 확인 안 한 글 \(unread)건" : MyTabInfo.label)
         .help(unread > 0
-              ? "나를 부른 글 · 내가 한 일 — 확인 안 한 멘션 \(unread)건 (⌘4)"
-              : "나를 부른 글 · 내가 한 일 (⌘4)")
+              ? "나를 부른 글 · 내 코멘트 답글 · 내가 한 일 — 확인 안 한 글 \(unread)건 (⌘4)"
+              : "나를 부른 글 · 내 코멘트 답글 · 내가 한 일 (⌘4)")
     }
 }
 
@@ -153,7 +153,7 @@ private struct PartLandingSlot: ViewModifier {
 /// My 탭의 목록 칸 — 나를 부른 글과 내가 한 일의 한 줄기(MyTimelinePane).
 /// 2026-12-21 에 My PRs 칸을 Open 맨 위 묶음(MyPRSection)과 Closed 로 옮기고, 같은 날 Mentions · Activity 두 칸을
 /// 한 줄기로 합쳤다(시안 A, 사용자 결정). 그 위의 칩(All · @me · Mine)도 같은 날 뺐다 — "정신없다", 늘 전체를 본다.
-/// 확인 안 한 멘션이 있을 때만 위에 한 줄(수 · "모두 확인")을 둔다. 다 확인하면 그 줄도 없다.
+/// 확인 안 한 멘션·답글이 있을 때만 위에 한 줄(수 · "모두 확인")을 둔다. 다 확인하면 그 줄도 없다.
 struct MyTabPane: View {
     @Environment(AppModel.self) private var model
 
@@ -165,7 +165,7 @@ struct MyTabPane: View {
                     Circle()
                         .fill(Color.accentColor)
                         .frame(width: 6, height: 6)
-                    Text("확인 안 한 멘션 \(unread)")
+                    Text("확인 안 한 글 \(unread)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)

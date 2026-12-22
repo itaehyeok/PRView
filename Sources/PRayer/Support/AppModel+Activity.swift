@@ -71,6 +71,7 @@ extension AppModel {
         }
         let before = activityLog?.records.count ?? 0
         absorbActivity(from: GitHubClient.deduped(found))
+        absorbReplies(from: GitHubClient.deduped(found))
         activityFetchedAt = startedAt
         Log.info("내 활동 \(label) — PR \(found.count)건, 새 기록 \((activityLog?.records.count ?? 0) - before)건", "app")
         return true

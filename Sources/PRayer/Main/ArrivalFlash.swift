@@ -18,11 +18,16 @@ enum ArrivalFlash {
 /// 나를 부른 글로 옮겨 왔을 때 깜빡일 문단 — 그 글에서 @내 아이디가 처음 나오는 블록(`MyMentions.firstMentionBlockIndex`).
 /// 스레드 전체가 아니라 그 문단으로 스크롤하고 그 문단만 깜빡인다(2026-12-21 사용자 결정 — 시안 B "멘션 문단만").
 /// 색·빠르기는 글 상자 깜빡임(ArrivalFlash)과 같다.
+///
+/// 내 코멘트에 온 답글로 옮겨 왔을 때(종 탭의 Reply)는 @ 가 없어 가리킬 문단이 없다 — 스레드 안의 그 답글 하나를 통째로
+/// 깜빡인다(`isWholeReply`).
 struct MentionParagraphFocus: Equatable {
     /// 스레드면 그 안의 어느 글인지(`MyCommentReply.id` 꼴). 본문·코멘트·리뷰 글은 글이 하나라 nil.
     var replyID: String?
     /// 깜빡임 진하기(0~1).
     var level: Double
+    /// 문단이 아니라 그 답글 전체를 깜빡이나.
+    var isWholeReply = false
     /// 스크롤해 갈 자리. 한 번에 한 문단에만 단다(MarkdownText).
     static let anchorID = "mention-paragraph"
 }

@@ -126,6 +126,93 @@ final class MentionLogTests: XCTestCase {
         XCTAssertTrue(log.records.isEmpty)
     }
 
+    // MARK: 내 코멘트 답글
+
+    /// @ 없이 온 답글은 Reply 로, 나를 부른 답글은 Mention 한 줄로만 들어온다 — 같은 글이 두 줄이면 안 된다.
+    func testRepliesJoinWithoutDuplicatingMentions() {
+        var log = MentionLog(since: .distantPast)
+        log.absorb([pr(threads: [
+            [threadComment(me, "왜 이렇게 했나요?", minute: 1), threadComment(author, "캐시 때문입니다", minute: 2)],
+            [threadComment(me, "이름이 헷갈려요", minute: 3), threadComment(author, "@sam-lee 고쳤습니다", minute: 4)]
+        ])], viewer: me, now: at(10))
+
+        XCTAssertEqual(log.records.count, 2)
+        XCTAssertEqual(log.records.map(\.isReply), [false, true], "새것이 앞이다")
+        XCTAssertEqual(log.unreadCount, 2)
+        let reply = log.records.last
+        XCTAssertEqual(reply?.entryID, "thread:T42-0")
+        XCTAssertEqual(reply?.replyID, "T42-0|\(author)|\(at(2).ISO8601Format())")
+        XCTAssertEqual(reply?.excerpt, "캐시 때문입니다")
+    }
+
+    /// 글을 고쳐 @ 를 넣으면 줄이 늘지 않고 그 줄이 멘션이 된다.
+    func testReplyEditedIntoMentionStaysOneRecord() {
+        var log = MentionLog(since: .distantPast)
+        log.absorb([pr(threads: [[threadComment(me, "질문", minute: 1), threadComment(author, "답", minute: 2)]])],
+                   viewer: me, now: at(5))
+        XCTAssertEqual(log.records.map(\.isReply), [true])
+        log.absorb([pr(threads: [[threadComment(me, "질문", minute: 1), threadComment(author, "@sam-lee 답", minute: 2)]])],
+                   viewer: me, now: at(6))
+        XCTAssertEqual(log.records.map(\.isReply), [false])
+    }
+
+    /// 그 PR 을 열어 이미 본 답글은 확인한 것으로 들어온다 — 업데이트하자마자 본 답글이 안 읽은 것으로 쌓이면 안 된다.
+    func testRepliesSeenByOpeningThePRComeInRead() {
+        let seen = pr(threads: [[threadComment(me, "질문", minute: 1), threadComment(author, "답", minute: 2)]])
+        var state = MyReplyReadState(since: .distantPast)
+        state.markRead(seen, viewer: me)
+        var later = seen
+        later.threads[0].comments.append(threadComment(author, "덧붙임", minute: 7))
+
+        var log = MentionLog(since: .distantPast)
+        log.absorb([later], viewer: me, replyRead: state, now: at(10))
+        XCTAssertEqual(log.records.map(\.excerpt), ["덧붙임", "답"])
+        XCTAssertEqual(log.records.map(\.isRead), [false, true])
+    }
+
+    /// PR 을 열면 답글만 확인한 것이 된다. 멘션은 그 글로 찾아가야 확인한 것이다.
+    func testOpeningThePRReadsRepliesButNotMentions() {
+        var log = MentionLog(since: .distantPast)
+        let mixed = pr(comments: [PRIssueComment(author: other, body: "@sam-lee 봐 주세요", createdAt: at(3))],
+                       threads: [[threadComment(me, "질문", minute: 1), threadComment(author, "답", minute: 2)]])
+        log.absorb([mixed], viewer: me, now: at(5))
+        XCTAssertTrue(log.markRepliesRead(prKey: mixed.id))
+        XCTAssertEqual(log.records.filter { !$0.isRead }.map(\.isReply), [false])
+        XCTAssertFalse(log.markRepliesRead(prKey: mixed.id))
+    }
+
+    /// 웹에서 다시 답했어도 그 앞의 답글은 본 것이다.
+    func testAnsweringAgainReadsTheReply() {
+        var log = MentionLog(since: .distantPast)
+        var thread = pr(threads: [[threadComment(me, "질문", minute: 1), threadComment(author, "답", minute: 2)]])
+        log.absorb([thread], viewer: me, now: at(5))
+        XCTAssertEqual(log.unreadCount, 1)
+        thread.threads[0].comments.append(threadComment(me, "알겠습니다", minute: 6))
+        log.absorb([thread], viewer: me, now: at(7))
+        XCTAssertEqual(log.unreadCount, 0)
+        XCTAssertEqual(log.records.count, 1, "기록에는 남는다")
+    }
+
+    /// 알림을 보내지 않는 받기는 멘션을 넣지 않는다 — 먼저 넣으면 뒤이은 목록 받기가 새 멘션으로 보지 않아 알림이 빠진다.
+    func testRepliesOnlyLeavesMentionsForTheListFetch() {
+        var log = MentionLog(since: .distantPast)
+        let mixed = pr(comments: [PRIssueComment(author: other, body: "@sam-lee 봐 주세요", createdAt: at(3))],
+                       threads: [[threadComment(me, "질문", minute: 1), threadComment(author, "답", minute: 2)]])
+        log.absorb([mixed], viewer: me, repliesOnly: true, now: at(5))
+        XCTAssertEqual(log.records.map(\.isReply), [true])
+        XCTAssertEqual(log.absorb([mixed], viewer: me, now: at(6)).map(\.isReply), [false])
+    }
+
+    /// 답글을 같이 쌓기 전 파일(종류 키가 없다)도 읽히고, 멘션으로 본다.
+    func testRecordsWithoutKindReadAsMentions() throws {
+        var log = MentionLog(since: .distantPast)
+        log.absorb([pr(comments: [PRIssueComment(author: other, body: "@sam-lee 봐 주세요", createdAt: at(1))])],
+                   viewer: me, now: at(2))
+        let data = try JSONEncoder().encode(log)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("\"kind\""))
+        XCTAssertEqual(try JSONDecoder().decode(MentionLog.self, from: data).records.map(\.isReply), [false])
+    }
+
     // MARK: 확인
 
     /// 활동 줄의 @me 로 스레드를 찾아가면 그 스레드에서 나를 부른 답글이 다 확인된다.
